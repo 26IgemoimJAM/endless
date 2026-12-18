@@ -1,0 +1,17 @@
+{
+  "result": "PASS",
+  "errors": [],
+  "viewports": [
+    "1280x720",
+    "960x540"
+  ],
+  "checks": [
+    "automatic timing alignment",
+    "mistimed throw and stage retry",
+    "space/click/enter throw",
+    "character carry and airborne block",
+    "all nine pieces placed",
+    "full tank before S6",
+    "S4 still loads"
+  ]
+}

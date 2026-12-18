@@ -1,0 +1,5 @@
+b0af3d0ef73282a00834284502752595f71eea4a8fb6870d57386cdca8b6f589  prototypes/loading-99-editable/99_singularity_loading (3).html
+6f37528479430f2f020cdad0cc0cec65d2e7bbdc6cdab5c2afeffd399f71dd2e  prototypes/loading-99-editable/plumbing-config.js
+275004c1f1950eed74a6c1252cdad008dfe6e53a7c957f436e0338f824c0104e  prototypes/loading-99-editable/plumbing.js
+e6ffeba5c7731cd6e3e06e89047c01e3ce8e2c1a8070b6c9bd3cfb4675e5ca79  prototypes/loading-99-editable/tests/plumbing.test.cjs
+1955ca12af09bca60637702bfd649477d8a5989a30edbfa9cbd7c0f07747706c  prototypes/loading-99-editable/tests/plumbing-browser.cjs

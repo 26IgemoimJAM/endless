@@ -1,0 +1,19 @@
+{
+  "result": "PASS",
+  "viewport": [
+    "1280x720",
+    "960x540"
+  ],
+  "errors": [],
+  "checks": [
+    "left move operates crank",
+    "clockwise rotation",
+    "soft drop",
+    "water enters right tank",
+    "six blocks wait for water",
+    "full tank appears before transition",
+    "transition enters S6",
+    "S4 still loads",
+    "half-full tank at 960x540"
+  ]
+}

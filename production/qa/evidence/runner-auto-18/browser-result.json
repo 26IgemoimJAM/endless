@@ -1,0 +1,20 @@
+{
+  "result": "PASS",
+  "errors": [],
+  "maxObstacles": 18,
+  "collisionsDuringCourse": 7,
+  "checks": [
+    "automatic run without forward input",
+    "18 fixed obstacles",
+    "hold ArrowDown 3.1s",
+    "release stands up",
+    "hold/release S",
+    "focus loss releases crouch",
+    "crouch beneath course gantry",
+    "hit obstacle removed once",
+    "finite IDs and shared course coordinates every frame",
+    "repeated collisions still allow stage completion",
+    "S7 transition",
+    "960x540 and 1280x720"
+  ]
+}

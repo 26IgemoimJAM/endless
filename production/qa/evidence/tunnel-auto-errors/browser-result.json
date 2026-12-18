@@ -1,0 +1,16 @@
+{
+  "result": "PASS",
+  "errors": [],
+  "keyboardTurns": 2.061195039652886,
+  "checks": [
+    "automatic forward progress without input",
+    "moderate speed",
+    "keyboard beyond two full revolutions",
+    "held drag beyond one full revolution",
+    "release slows rotation without a hard stop",
+    "jump works",
+    "no mutation of stage six",
+    "automatic S4 transition",
+    "glitch error panels at 1280x720 and 960x540"
+  ]
+}

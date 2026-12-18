@@ -1,0 +1,15 @@
+{
+  "result": "PASS",
+  "errors": [],
+  "checks": [
+    "direct #pipes entry",
+    "WASD walking",
+    "local E valve action",
+    "distant click walks before rotating",
+    "four physical repairs",
+    "progressive water along reciprocal pipe bends",
+    "destination filled before completion",
+    "transition to stage eight",
+    "1280x720 and 960x540"
+  ]
+}

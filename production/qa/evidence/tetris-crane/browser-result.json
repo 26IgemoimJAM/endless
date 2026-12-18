@@ -1,0 +1,17 @@
+{
+  "result": "PASS",
+  "viewport": [
+    "1280x720",
+    "960x540"
+  ],
+  "errors": [],
+  "checks": [
+    "left move operates crank",
+    "clockwise rotation",
+    "soft drop",
+    "five blocks remain in S5",
+    "six blocks complete",
+    "transition enters S6",
+    "S4 still loads"
+  ]
+}

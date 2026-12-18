@@ -1,0 +1,4 @@
+3e23907a236d0fa54100a1e71dc70e88c9bff8b3e954366634de1ad2975a4c58  prototypes/loading-99-editable/99_singularity_loading (3).html
+822729aea771091b9f90798baa87328428b3c034b3784753b06f2586e77d95d1  prototypes/loading-99-editable/tetris-config.js
+259968cfcea086baf58df09c2b448d9fd91da427b61356981633c9d4f612dbcd  prototypes/loading-99-editable/tests/tetris.test.cjs
+a6675fcb2811a56a38cc90766856c2c80ad4e7337ef4962462eb486272cc632c  prototypes/loading-99-editable/tests/tetris-browser.cjs

@@ -2,7 +2,9 @@
 
 팀 공용 게임 개발 저장소입니다. [Claude Code Game Studios](https://github.com/Donchitos/Claude-Code-Game-Studios)를 포함하며, Codex·Gemini CLI·Claude Code에서 같은 기획과 코드를 사용합니다.
 
-현재 게임은 [로딩 99% 웹 프로토타입](prototypes/loading-99/README.md)입니다. 실행 방법과 조작은 해당 안내를 참고하세요. 왼쪽 위 **단계 선택 / F2**로 시작·70% 이야기·2D·3D·바깥 길·각 에러 수리 구간을 바로 검토할 수 있습니다.
+최신 게임은 [로딩 99% 편집용 프로토타입](prototypes/loading-99-editable/EDITING.md)입니다. 저장소 루트의 `play-editable.cmd`를 더블클릭하거나 `prototypes/loading-99-editable/99_singularity_loading (3).html`을 브라우저로 여세요. 별도 설치나 빌드 없이 실행되며, 오른쪽 위 **DEV**에서 각 단계를 바로 확인할 수 있습니다.
+
+3단계 자동 전진 에러 터널, 5단계 졸라맨 블록 투척 게이지, 6단계 자동 러너, 7단계 배관 작업장을 포함합니다. 조작과 수정·검증 방법은 위 안내에 있습니다. 이전 [로딩 99% 프로토타입](prototypes/loading-99/README.md)도 보존되어 있습니다.
 
 | 사용하는 도구 | 시작 방법 |
 | --- | --- |

@@ -1,0 +1,4629 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>99% — SINGULARITY LOADING</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000000;
+      color: #ffffff;
+      font-family: "Fredoka", "Nunito", ui-rounded, "SF Pro Rounded", "Pretendard", sans-serif;
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+    }
+
+    #app {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000000;
+    }
+
+    #stage-wrap {
+      position: relative;
+      width: 100vw;
+      height: 56.25vw;
+      max-height: 100vh;
+      max-width: 177.78vh;
+      background: #000000;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Top-left minimal HUD (hidden during silent fake loading & ending) */
+    #hud-left {
+      position: absolute;
+      top: 22px;
+      left: 28px;
+      z-index: 20;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    #hud-left.hidden {
+      opacity: 0;
+    }
+
+    #hud-pct {
+      font-size: clamp(24px, 3.0vw, 40px);
+      font-weight: 900;
+      letter-spacing: -0.01em;
+      color: #ffffff;
+      line-height: 1.05;
+    }
+
+    #hud-mini-bar {
+      width: clamp(150px, 17vw, 230px);
+      height: 9px;
+      background: #0d1f15;
+      border: 1.5px solid #1e422e;
+      border-radius: 999px;
+      margin: 9px 0 11px;
+      overflow: hidden;
+    }
+
+    #hud-mini-fill {
+      height: 100%;
+      width: 0%;
+      background: #00e676;
+      border-radius: 999px;
+      transition: width 0.08s linear;
+    }
+
+    #hud-meta {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: clamp(11px, 1.05vw, 13px);
+      color: #82a392;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+
+    #hud-badge {
+      padding: 4px 12px;
+      border: 1.5px solid #1d4d34;
+      background: rgba(0, 230, 118, 0.09);
+      color: #00e676;
+      border-radius: 9px;
+    }
+
+    /* Bottom contextual hint & controls */
+    #stage-controls {
+      position: absolute;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    #stage-controls.hidden {
+      display: none;
+    }
+
+    .ctrl-btn {
+      background: rgba(8, 22, 15, 0.92);
+      color: #00e676;
+      border: 1.5px solid #00e676;
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+
+    .ctrl-btn:hover {
+      background: #00e676;
+      color: #04120a;
+    }
+
+    .ctrl-btn:active {
+      transform: scale(0.96);
+    }
+
+    .ctrl-btn.secondary {
+      color: #b7d3c5;
+      border-color: #254a36;
+    }
+
+    .ctrl-btn.secondary:hover {
+      background: #173324;
+      color: #ffffff;
+    }
+
+    #hint-pill {
+      position: absolute;
+      bottom: 62px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      pointer-events: none;
+      font-size: clamp(10px, 0.95vw, 12px);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #6d917e;
+      background: rgba(0, 0, 0, 0.55);
+      padding: 4px 12px;
+      border-radius: 999px;
+      white-space: nowrap;
+      transition: opacity 0.25s;
+    }
+
+    #hint-pill.hidden {
+      opacity: 0;
+    }
+
+    /* Always-visible fixed DEV menu in top-right */
+    #hud-right {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+
+    #dev-toggle {
+      background: rgba(5, 16, 10, 0.92);
+      color: #00e676;
+      border: 1.5px solid #00e676;
+      border-radius: 8px;
+      padding: 7px 14px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      box-shadow: 0 0 14px rgba(0, 230, 118, 0.18);
+    }
+
+    #dev-toggle:hover {
+      background: #00e676;
+      color: #031209;
+    }
+
+    #dev-panel {
+      display: none;
+      flex-direction: column;
+      gap: 5px;
+      width: 248px;
+      padding: 10px;
+      background: rgba(6, 12, 9, 0.96);
+      border: 1px solid #1e4d34;
+      border-radius: 10px;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.75);
+    }
+
+    #dev-panel.open {
+      display: flex;
+    }
+
+    .dev-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      padding: 7px 10px;
+      background: #0b1912;
+      color: #d6efe2;
+      border: 1px solid #193827;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .dev-item:hover {
+      border-color: #00e676;
+      color: #00e676;
+      background: #10261b;
+    }
+
+    .dev-item span:last-child {
+      color: #00e676;
+      opacity: 0.85;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="stage-wrap">
+      <canvas id="gameCanvas"></canvas>
+
+      <div id="hud-left" class="hidden">
+        <div id="hud-pct">99.30%</div>
+        <div id="hud-mini-bar"><div id="hud-mini-fill"></div></div>
+        <div id="hud-meta">
+          <span id="hud-badge">01 · HAMMER CALIBRATION</span>
+          <span id="hud-stats">TIME 00:00 · FAIL 0</span>
+        </div>
+      </div>
+
+      <div id="hint-pill" class="hidden"></div>
+      <div id="stage-controls" class="hidden"></div>
+    </div>
+  </div>
+
+  <!-- Always-visible fixed DEV menu -->
+  <div id="hud-right">
+    <button id="dev-toggle" type="button">[ DEV ]</button>
+    <div id="dev-panel">
+      <button class="dev-item" id="btn-mute" type="button"><span>AUDIO</span><span id="mute-label">ON</span></button>
+      <button class="dev-item" data-jump="INTRO" type="button"><span>0. Silent Intro (0%→99.3%)</span><span>0%</span></button>
+      <button class="dev-item" data-jump="S1" type="button"><span>1. Hammer Calibration</span><span>99.30%</span></button>
+      <button class="dev-item" data-jump="S2" type="button"><span>2. 2D Brush Bridge</span><span>99.38%</span></button>
+      <button class="dev-item" data-jump="MORPH_S3" type="button"><span>↳ Morph: Bar → 3D Tunnel</span><span>99.45%</span></button>
+      <button class="dev-item" data-jump="ROUTE_PREVIEW" type="button"><span>↳ 3D Gauge Route Trans</span><span>3D</span></button>
+      <button class="dev-item" data-jump="S3" type="button"><span>3. 3D Tunnel Slide</span><span>99.45%</span></button>
+      <button class="dev-item" data-jump="S4" type="button"><span>4. Liquid Seesaw Balance</span><span>99.53%</span></button>
+      <button class="dev-item" data-jump="S5" type="button"><span>5. Timed Block Throw</span><span>99.60%</span></button>
+      <button class="dev-item" data-jump="S6" type="button"><span>6. 3D 3rd-Person Runner</span><span>99.68%</span></button>
+      <button class="dev-item" data-jump="S7" type="button"><span>7. Pipe Workshop</span><span>99.75%</span></button>
+      <button class="dev-item" data-jump="S8" type="button"><span>8. 2D Gauge Pull</span><span>99.83%</span></button>
+      <button class="dev-item" data-jump="ENDING" type="button"><span>9. Ending (99.9%→0%)</span><span>99.90%</span></button>
+    </div>
+  </div>
+
+  <script src="tetris-config.js"></script>
+  <script src="runner-config.js"></script>
+  <script src="tunnel-config.js"></script>
+  <script src="plumbing-config.js"></script>
+  <script src="plumbing.js"></script>
+  <script>
+    'use strict';
+
+    // =========================================================================
+    // CANVAS & LOGICAL 16:9 VIEWPORT SETUP
+    // =========================================================================
+    const LW = 1280;
+    const LH = 720;
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const hudLeft = document.getElementById('hud-left');
+    const hudPct = document.getElementById('hud-pct');
+    const hudMiniFill = document.getElementById('hud-mini-fill');
+    const hudBadge = document.getElementById('hud-badge');
+    const hudStats = document.getElementById('hud-stats');
+    const hintPill = document.getElementById('hint-pill');
+    const stageControls = document.getElementById('stage-controls');
+
+    const devToggle = document.getElementById('dev-toggle');
+    const devPanel = document.getElementById('dev-panel');
+    const btnMute = document.getElementById('btn-mute');
+    const muteLabel = document.getElementById('mute-label');
+
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(LW * dpr);
+      canvas.height = Math.round(LH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // =========================================================================
+    // PALETTE & MATH UTILITIES
+    // =========================================================================
+    const C = {
+      BLACK: '#000000',
+      BG: '#040705',
+      TRACK: '#0B1710',
+      BORDER: '#1D422E',
+      GREEN: '#00E676',
+      MINT: '#69F0AE',
+      WHITE: '#FFFFFF',
+      SLATE: '#7FA390',
+      RED: '#FF3B5C',
+      CORAL: '#E54B4B',
+      CORAL_BRIGHT: '#FF6B6B'
+    };
+
+    const FONT_UI = '"Fredoka", "Nunito", ui-rounded, "SF Pro Rounded", sans-serif';
+
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+    const easeInOutCubic = (t) => {
+      t = clamp(t, 0, 1);
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    };
+    const easeOutExpo = (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * clamp(t, 0, 1)));
+    const normAngle = (a) => {
+      while (a > Math.PI) a -= Math.PI * 2;
+      while (a < -Math.PI) a += Math.PI * 2;
+      return a;
+    };
+
+    function formatTime(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+    }
+
+    // =========================================================================
+    // GLOBAL STATE, INPUT & PROCEDURAL WEB AUDIO
+    // =========================================================================
+    let state = 'INTRO';
+    let stateTime = 0;
+    let totalTime = 0;
+    let failCount = 0;
+    let globalPct = 0;
+    let stageIntroT = 0;
+    let stageInteracted = false;
+    let stageGuideAlpha = 1;
+
+    // Offscreen snapshot buffer for seamless match-cut transitions
+    const snapCanvas = document.createElement('canvas');
+    snapCanvas.width = LW;
+    snapCanvas.height = LH;
+    const snapCtx = snapCanvas.getContext('2d');
+    let hasSnap = false;
+
+    const keys = {};
+    const justPressed = {};
+    const pointer = { x: LW / 2, y: LH / 2, down: false, justDown: false, justUp: false };
+
+    function toLogicalPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: ((e.clientX - rect.left) / rect.width) * LW,
+        y: ((e.clientY - rect.top) / rect.height) * LH
+      };
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) {
+        e.preventDefault();
+      }
+      if (!keys[e.code]) justPressed[e.code] = true;
+      keys[e.code] = true;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
+        stageInteracted = true;
+      }
+      SFX.unlock();
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      SFX.unlock();
+      const pos = toLogicalPos(e);
+      pointer.x = pos.x;
+      pointer.y = pos.y;
+      pointer.down = true;
+      pointer.justDown = true;
+      stageInteracted = true;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      const pos = toLogicalPos(e);
+      pointer.x = pos.x;
+      pointer.y = pos.y;
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (pointer.down) pointer.justUp = true;
+      pointer.down = false;
+    });
+
+    const SFX = {
+      ctx: null,
+      muted: false,
+      unlock() {
+        try {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        } catch (_) {}
+      },
+      tone(freq, dur = 0.08, type = 'sine', vol = 0.09, slideTo = null) {
+        if (this.muted || !this.ctx) return;
+        try {
+          const t = this.ctx.currentTime;
+          const o = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          o.type = type;
+          o.frequency.setValueAtTime(freq, t);
+          if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
+          g.gain.setValueAtTime(vol, t);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          o.connect(g);
+          g.connect(this.ctx.destination);
+          o.start(t);
+          o.stop(t + dur);
+        } catch (_) {}
+      },
+      swoosh() { this.tone(180, 0.28, 'triangle', 0.08, 460); },
+      hammerPerfect() { this.tone(540, 0.11, 'triangle', 0.14, 920); this.tone(220, 0.12, 'sine', 0.12, 95); },
+      hammerGood() { this.tone(420, 0.09, 'triangle', 0.1, 610); },
+      hammerMiss() { this.tone(150, 0.18, 'sawtooth', 0.09, 70); },
+      lock() { this.tone(660, 0.12, 'sine', 0.12, 990); },
+      pipeClick() { this.tone(500, 0.04, 'square', 0.04, 620); },
+      step() { this.tone(310, 0.04, 'triangle', 0.04, 380); },
+      hit() { this.tone(140, 0.22, 'sawtooth', 0.11, 55); },
+      crtOff() { this.tone(820, 0.28, 'sine', 0.12, 48); }
+    };
+
+    // =========================================================================
+    // PROCEDURAL 118 BPM FUNKY DISCO GROOVE BGM (SLAP BASS, DRUMS, WAH, BRASS)
+    // =========================================================================
+    const BGM = {
+      bpm: 118,
+      step: 0,
+      nextNoteTime: 0,
+      timerId: null,
+      noiseBuf: null,
+      active: false,
+
+      ensureNoise(ac) {
+        if (this.noiseBuf) return this.noiseBuf;
+        const len = Math.floor(ac.sampleRate * 0.4);
+        const buf = ac.createBuffer(1, len, ac.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        this.noiseBuf = buf;
+        return buf;
+      },
+
+      playKick(ac, t, accent = 1) {
+        const o = ac.createOscillator();
+        const g = ac.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(145, t);
+        o.frequency.exponentialRampToValueAtTime(44, t + 0.09);
+        g.gain.setValueAtTime(0.24 * accent, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+        o.connect(g);
+        g.connect(ac.destination);
+        o.start(t);
+        o.stop(t + 0.19);
+      },
+
+      playSnare(ac, t, accent = 1) {
+        // Crisp noise clap/snare snap
+        const src = ac.createBufferSource();
+        src.buffer = this.ensureNoise(ac);
+        const f = ac.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.setValueAtTime(1850, t);
+        f.Q.value = 1.1;
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.14 * accent, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+        src.connect(f);
+        f.connect(g);
+        g.connect(ac.destination);
+        src.start(t);
+        src.stop(t + 0.13);
+
+        // Snare body
+        const o = ac.createOscillator();
+        const og = ac.createGain();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(210, t);
+        o.frequency.exponentialRampToValueAtTime(120, t + 0.06);
+        og.gain.setValueAtTime(0.10 * accent, t);
+        og.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+        o.connect(og);
+        og.connect(ac.destination);
+        o.start(t);
+        o.stop(t + 0.08);
+      },
+
+      playHat(ac, t, open = false, vol = 0.055) {
+        const src = ac.createBufferSource();
+        src.buffer = this.ensureNoise(ac);
+        const f = ac.createBiquadFilter();
+        f.type = 'highpass';
+        f.frequency.setValueAtTime(open ? 6800 : 8500, t);
+        const g = ac.createGain();
+        const dur = open ? 0.14 : 0.042;
+        g.gain.setValueAtTime(vol, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        src.connect(f);
+        f.connect(g);
+        g.connect(ac.destination);
+        src.start(t);
+        src.stop(t + dur + 0.01);
+      },
+
+      playSlapBass(ac, t, midi, dur = 0.12, pop = false) {
+        const freq = 440 * Math.pow(2, (midi - 69) / 12);
+        const o = ac.createOscillator();
+        const o2 = ac.createOscillator();
+        const f = ac.createBiquadFilter();
+        const g = ac.createGain();
+        o.type = 'sawtooth';
+        o2.type = 'triangle';
+        o.frequency.setValueAtTime(freq, t);
+        o2.frequency.setValueAtTime(freq, t);
+
+        f.type = 'lowpass';
+        f.Q.value = pop ? 5.2 : 3.2;
+        f.frequency.setValueAtTime(pop ? 2600 : 1400, t);
+        f.frequency.exponentialRampToValueAtTime(240, t + dur);
+
+        g.gain.setValueAtTime(pop ? 0.16 : 0.15, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.02);
+
+        o.connect(f);
+        o2.connect(f);
+        f.connect(g);
+        g.connect(ac.destination);
+        o.start(t);
+        o2.start(t);
+        o.stop(t + dur + 0.03);
+        o2.stop(t + dur + 0.03);
+      },
+
+      playFunkGuitar(ac, t, notes, muted = false) {
+        const f = ac.createBiquadFilter();
+        f.type = 'bandpass';
+        f.Q.value = muted ? 3.5 : 2.2;
+        f.frequency.setValueAtTime(muted ? 1900 : 1150, t);
+        if (!muted) f.frequency.exponentialRampToValueAtTime(2500, t + 0.06);
+
+        const g = ac.createGain();
+        const dur = muted ? 0.045 : 0.11;
+        g.gain.setValueAtTime(muted ? 0.038 : 0.05, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        f.connect(g);
+        g.connect(ac.destination);
+
+        for (const midi of notes) {
+          const o = ac.createOscillator();
+          o.type = 'sawtooth';
+          o.frequency.setValueAtTime(440 * Math.pow(2, (midi - 69) / 12), t);
+          o.connect(f);
+          o.start(t);
+          o.stop(t + dur + 0.01);
+        }
+      },
+
+      playBrassStab(ac, t, notes, dur = 0.19) {
+        const f = ac.createBiquadFilter();
+        f.type = 'lowpass';
+        f.Q.value = 1.6;
+        f.frequency.setValueAtTime(900, t);
+        f.frequency.linearRampToValueAtTime(2900, t + 0.045);
+        f.frequency.exponentialRampToValueAtTime(1100, t + dur);
+
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.055, t + 0.018);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        f.connect(g);
+        g.connect(ac.destination);
+
+        for (const midi of notes) {
+          const base = 440 * Math.pow(2, (midi - 69) / 12);
+          for (const det of [-5, 5]) {
+            const o = ac.createOscillator();
+            o.type = 'sawtooth';
+            o.frequency.setValueAtTime(base, t);
+            o.detune.value = det;
+            o.connect(f);
+            o.start(t);
+            o.stop(t + dur + 0.02);
+          }
+        }
+      },
+
+      scheduleStep(step, t) {
+        const ac = SFX.ctx;
+        if (!ac || SFX.muted) return;
+        const bar = Math.floor(step / 16) % 4;
+        const s = step % 16;
+
+        // 1) Punchy 4-on-the-floor disco-funk kick + syncopated pickup
+        if (s === 0 || s === 4 || s === 8 || s === 12 || (bar % 2 === 1 && s === 14)) {
+          this.playKick(ac, t, s === 0 ? 1.05 : 0.92);
+        }
+
+        // 2) Snappy snare/clap on beats 2 & 4
+        if (s === 4 || s === 12) {
+          this.playSnare(ac, t, 1.0);
+        } else if (bar === 3 && s === 15) {
+          this.playSnare(ac, t, 0.55);
+        }
+
+        // 3) Driving 16th-note disco hi-hat groove with open offbeat accents
+        if (s === 2 || s === 6 || s === 10 || s === 14) {
+          this.playHat(ac, t, s === 10 || s === 14, 0.06);
+        } else {
+          this.playHat(ac, t, false, s % 4 === 0 ? 0.045 : 0.025);
+        }
+
+        // 4) Syncopated D-minor / G7 funk slap bassline
+        const bassBarA = {
+          0: [38, 0.14, false], 2: [50, 0.09, true], 3: [38, 0.09, false],
+          6: [41, 0.11, false], 7: [43, 0.11, false], 8: [45, 0.13, false],
+          10: [50, 0.10, true], 11: [48, 0.10, true], 13: [45, 0.10, false], 15: [43, 0.09, false]
+        };
+        const bassBarB = {
+          0: [38, 0.14, false], 2: [50, 0.09, true], 4: [41, 0.10, false],
+          6: [43, 0.12, false], 8: [43, 0.12, false], 10: [55, 0.10, true],
+          12: [48, 0.11, false], 14: [45, 0.10, false], 15: [43, 0.09, false]
+        };
+        const bNote = (bar % 2 === 0 ? bassBarA : bassBarB)[s];
+        if (bNote) this.playSlapBass(ac, t, bNote[0], bNote[1], bNote[2]);
+
+        // 5) Percussive funk wah rhythm guitar ("chicka-wak")
+        const gtrChord = bar % 2 === 0 ? [62, 65, 69, 72] : [62, 67, 71, 74];
+        if (s === 2 || s === 7 || s === 10 || s === 15) {
+          this.playFunkGuitar(ac, t, gtrChord, false);
+        } else if (s === 3 || s === 9 || s === 11) {
+          this.playFunkGuitar(ac, t, gtrChord, true);
+        }
+
+        // 6) Bright funky horn/brass section stabs
+        if (bar === 0 && (s === 0 || s === 6)) {
+          this.playBrassStab(ac, t, [65, 69, 72, 74], s === 0 ? 0.22 : 0.14);
+        } else if (bar === 1 && (s === 10 || s === 14)) {
+          this.playBrassStab(ac, t, [67, 71, 74, 77], 0.16);
+        } else if (bar === 2 && (s === 0 || s === 3 || s === 6)) {
+          this.playBrassStab(ac, t, [65, 69, 72, 76], 0.15);
+        } else if (bar === 3 && (s === 8 || s === 11 || s === 14)) {
+          this.playBrassStab(ac, t, s === 14 ? [69, 72, 76, 79] : [67, 71, 74, 77], 0.17);
+        }
+      },
+
+      setActive(shouldPlay) {
+        this.active = shouldPlay;
+        if (!shouldPlay) {
+          if (this.timerId) {
+            clearInterval(this.timerId);
+            this.timerId = null;
+          }
+          return;
+        }
+        if (this.timerId || !SFX.ctx || SFX.ctx.state !== 'running') return;
+        this.nextNoteTime = SFX.ctx.currentTime + 0.04;
+        this.timerId = setInterval(() => {
+          if (!this.active || !SFX.ctx || SFX.ctx.state !== 'running') return;
+          const stepDur = 60 / this.bpm / 4;
+          while (this.nextNoteTime < SFX.ctx.currentTime + 0.12) {
+            this.scheduleStep(this.step, this.nextNoteTime);
+            this.nextNoteTime += stepDur;
+            this.step = (this.step + 1) % 64;
+          }
+        }, 25);
+      }
+    };
+
+    // =========================================================================
+    // SHARED RENDERERS: LIQUID GAUGE, 3D CYLINDRICAL TUNNEL, PICTOGRAM, SPINE
+    // =========================================================================
+    function drawObsidianGrid(c, alpha = 0.22) {
+      c.fillStyle = C.BLACK;
+      c.fillRect(0, 0, LW, LH);
+      if (alpha <= 0) return;
+      c.save();
+      c.strokeStyle = `rgba(0, 230, 118, ${alpha * 0.14})`;
+      c.lineWidth = 1;
+      c.beginPath();
+      for (let x = 0; x <= LW; x += 80) {
+        c.moveTo(x, 0);
+        c.lineTo(x, LH);
+      }
+      for (let y = 0; y <= LH; y += 80) {
+        c.moveTo(0, y);
+        c.lineTo(LW, y);
+      }
+      c.stroke();
+      c.restore();
+    }
+
+    /**
+     * Smooth sloshing liquid gauge bar (supports horizontal & vertical orientations)
+     */
+    function drawLiquidGauge(c, x, y, w, h, prog, time, opts = {}) {
+      const p = clamp(prog, 0, 1);
+      const vertical = !!opts.vertical;
+      const amp = opts.amp !== undefined ? opts.amp : 8;
+      const bg = opts.bg !== undefined ? opts.bg : C.TRACK;
+      const col = opts.color || C.GREEN;
+      const hi = opts.highlight || C.MINT;
+      const border = opts.border !== undefined ? opts.border : C.BORDER;
+
+      c.save();
+      if (bg) {
+        c.fillStyle = bg;
+        c.fillRect(x, y, w, h);
+      }
+
+      if (p > 0.001) {
+        c.save();
+        c.beginPath();
+        c.rect(x, y, w, h);
+        c.clip();
+
+        if (!vertical) {
+          const fillX = x + w * p;
+          const waveAmp = p >= 0.995 ? 0 : amp;
+          const steps = 18;
+
+          // Back translucent wave crest
+          c.beginPath();
+          c.moveTo(x, y);
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const wy = y + t * h;
+            const wx = fillX + Math.sin(t * Math.PI * 2.5 + time * 4.2 + 1.4) * waveAmp * 1.15;
+            c.lineTo(wx, wy);
+          }
+          c.lineTo(x, y + h);
+          c.closePath();
+          c.fillStyle = 'rgba(0, 230, 118, 0.35)';
+          c.fill();
+
+          // Primary liquid body
+          c.beginPath();
+          c.moveTo(x, y);
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const wy = y + t * h;
+            const wx = fillX
+              + Math.sin(t * Math.PI * 2.2 - time * 5.0) * waveAmp
+              + Math.cos(t * Math.PI * 4.0 + time * 3.2) * (waveAmp * 0.35);
+            c.lineTo(wx, wy);
+          }
+          c.lineTo(x, y + h);
+          c.closePath();
+          c.fillStyle = col;
+          c.fill();
+
+          // Luminous meniscus edge highlight
+          if (waveAmp > 0) {
+            c.beginPath();
+            for (let i = 0; i <= steps; i++) {
+              const t = i / steps;
+              const wy = y + t * h;
+              const wx = fillX
+                + Math.sin(t * Math.PI * 2.2 - time * 5.0) * waveAmp
+                + Math.cos(t * Math.PI * 4.0 + time * 3.2) * (waveAmp * 0.35);
+              if (i === 0) c.moveTo(wx, wy);
+              else c.lineTo(wx, wy);
+            }
+            c.strokeStyle = hi;
+            c.lineWidth = 2.5;
+            c.stroke();
+          }
+        } else {
+          const fillY = y + h * (1 - p);
+          const waveAmp = p >= 0.995 ? 0 : amp;
+          const steps = 18;
+
+          c.beginPath();
+          c.moveTo(x, y + h);
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const wx = x + t * w;
+            const wy = fillY
+              + Math.sin(t * Math.PI * 2.2 - time * 4.6) * waveAmp
+              + Math.cos(t * Math.PI * 3.8 + time * 2.8) * (waveAmp * 0.35);
+            c.lineTo(wx, wy);
+          }
+          c.lineTo(x + w, y + h);
+          c.closePath();
+          c.fillStyle = col;
+          c.fill();
+
+          if (waveAmp > 0) {
+            c.beginPath();
+            for (let i = 0; i <= steps; i++) {
+              const t = i / steps;
+              const wx = x + t * w;
+              const wy = fillY
+                + Math.sin(t * Math.PI * 2.2 - time * 4.6) * waveAmp
+                + Math.cos(t * Math.PI * 3.8 + time * 2.8) * (waveAmp * 0.35);
+              if (i === 0) c.moveTo(wx, wy);
+              else c.lineTo(wx, wy);
+            }
+            c.strokeStyle = hi;
+            c.lineWidth = 2.5;
+            c.stroke();
+          }
+        }
+
+        c.restore();
+      }
+
+      if (border) {
+        c.strokeStyle = border;
+        c.lineWidth = 2;
+        c.strokeRect(x, y, w, h);
+      }
+      c.restore();
+    }
+
+    /**
+     * 3D Morph Transition: Pure 2D Under-Filled Solid Loading Bar glides to center, then cleanly curls into a seamless 360° 3D Cylinder
+     */
+    function drawMorphBarToTunnel(c, k, time) {
+      // Phase 1 (0.00 -> 0.28): Pure flat 2D solid loading bar (clearly under-filled) gliding smoothly to center
+      if (k < 0.28) {
+        const p1 = easeInOutCubic(k / 0.28);
+        const barH = lerp(64, 96, p1);
+        const barY = lerp(s2.floorY, LH / 2 - barH / 2, p1);
+        const fillProg = lerp(0.32, 0.24, p1);
+
+        // Clean solid under-filled loading bar (mostly empty dark track with crisp emerald filled head)
+        drawLiquidGauge(c, 0, barY, LW, barH, fillProg, time * 1.6, {
+          amp: 7,
+          border: null,
+          bg: '#06110B',
+          color: C.GREEN,
+          highlight: C.WHITE
+        });
+
+        // Crisp top & bottom loading bar rails
+        c.strokeStyle = C.BORDER;
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.moveTo(0, barY); c.lineTo(LW, barY);
+        c.moveTo(0, barY + barH); c.lineTo(LW, barY + barH);
+        c.stroke();
+
+        // Bright vertical gauge frontier indicator
+        const tipX = LW * fillProg;
+        c.save();
+        c.strokeStyle = C.WHITE;
+        c.shadowColor = C.GREEN;
+        c.shadowBlur = 14;
+        c.lineWidth = 3;
+        c.beginPath();
+        c.moveTo(tipX, barY - 6);
+        c.lineTo(tipX, barY + barH + 6);
+        c.stroke();
+        c.restore();
+        return;
+      }
+
+      // Phase 2 & 3 (0.28 -> 1.00): Seamless solid gauge bar curls into a smooth cylinder (zero grid squares!)
+      const m = clamp((k - 0.28) / 0.72, 0, 1);
+      const curl = easeInOutCubic(clamp(m / 0.68, 0, 1));
+      // Reversed yaw (-PI/2): swings camera to the filled LEFT/START side (u=0) looking forward down the dark empty tunnel (u=1)
+      const yaw = -easeInOutCubic(clamp((m - 0.04) / 0.68, 0, 1)) * (Math.PI / 2);
+      const dive = easeInOutCubic(clamp((m - 0.40) / 0.60, 0, 1));
+
+      const focal = 520;
+      const tunnelR = 350;
+      const arcSpan = lerp(0.002, Math.PI * 2, curl);
+      const sheetH = lerp(96, tunnelR * Math.PI * 2, curl);
+      const R = sheetH / arcSpan;
+      const sheetLen = lerp(LW, 1650, easeOutCubic(m));
+      const camZ = lerp(focal, sheetLen * 0.46, dive);
+
+      const U = 20;
+      const V = 24;
+      const cosY = Math.cos(yaw);
+      const sinY = Math.sin(yaw);
+
+      function projectVert(u, v) {
+        const lx = (u - 0.5) * sheetLen;
+        const ang = (v - 0.5) * arcSpan;
+        const ly = R * Math.sin(ang);
+        const lz = R * (1 - Math.cos(ang)) - curl * tunnelR;
+
+        const rx = lx * cosY + lz * sinY;
+        const ry = ly;
+        const rz = -lx * sinY + lz * cosY;
+
+        const zCam = rz + camZ;
+        if (zCam < 28) return null;
+        const s = focal / zCam;
+        return {
+          x: LW / 2 + rx * s,
+          y: LH / 2 + ry * s,
+          z: zCam
+        };
+      }
+
+      const quads = [];
+      // Keep the gauge visibly under-filled (~24% -> ~16%) as we enter the dark empty tunnel ahead
+      const fillThreshold = lerp(0.24, 0.16, dive);
+
+      for (let iu = 0; iu < U; iu++) {
+        const u0 = iu / U;
+        const u1 = (iu + 1) / U;
+        const isFilled = u1 <= fillThreshold + 0.001;
+        const isFrontier = (u0 < fillThreshold && u1 >= fillThreshold);
+        for (let iv = 0; iv < V; iv++) {
+          const v0 = iv / V;
+          const v1 = (iv + 1) / V;
+          const p0 = projectVert(u0, v0);
+          const p1 = projectVert(u1, v0);
+          const p2 = projectVert(u1, v1);
+          const p3 = projectVert(u0, v1);
+          if (!p0 || !p1 || !p2 || !p3) continue;
+          const avgZ = (p0.z + p1.z + p2.z + p3.z) * 0.25;
+          const vAng = (v0 + v1) * 0.5 * Math.PI * 2;
+          quads.push({ p0, p1, p2, p3, avgZ, vAng, isFilled, isFrontier });
+        }
+      }
+
+      quads.sort((a, b) => b.avgZ - a.avgZ);
+
+      for (const q of quads) {
+        const depthFade = clamp(1.16 - q.avgZ / 1950, 0.28, 1);
+        // Smooth cylindrical vertical shading with zero grid seams or checkerboard bands
+        const cylShade = 0.86 + 0.14 * Math.cos(q.vAng);
+        c.beginPath();
+        c.moveTo(q.p0.x, q.p0.y);
+        c.lineTo(q.p1.x, q.p1.y);
+        c.lineTo(q.p2.x, q.p2.y);
+        c.lineTo(q.p3.x, q.p3.y);
+        c.closePath();
+
+        if (q.isFilled || q.isFrontier) {
+          const gVal = Math.round(lerp(155, 230, depthFade) * cylShade);
+          const bVal = Math.round(lerp(72, 118, depthFade) * cylShade);
+          const col = q.isFrontier ? C.MINT : `rgb(0, ${gVal}, ${bVal})`;
+          c.fillStyle = col;
+          c.fill();
+          // Same-color hairline stroke eliminates anti-aliasing subpixel cracks without showing any grid
+          c.strokeStyle = col;
+          c.lineWidth = 1.2;
+          c.stroke();
+        } else {
+          const gVal = Math.round(lerp(10, 22, depthFade) * cylShade);
+          const col = `rgb(5, ${gVal}, 11)`;
+          c.fillStyle = col;
+          c.fill();
+          c.strokeStyle = col;
+          c.lineWidth = 1.2;
+          c.stroke();
+        }
+      }
+
+      // Clean luminous frontier ring marking the exact end of the filled gauge
+      if (curl > 0.18) {
+        c.save();
+        c.strokeStyle = C.WHITE;
+        c.shadowColor = C.GREEN;
+        c.shadowBlur = 18;
+        c.lineWidth = 3.5;
+        c.beginPath();
+        let started = false;
+        for (let iv = 0; iv <= V; iv++) {
+          const pt = projectVert(fillThreshold, iv / V);
+          if (!pt) continue;
+          if (!started) { c.moveTo(pt.x, pt.y); started = true; }
+          else c.lineTo(pt.x, pt.y);
+        }
+        c.stroke();
+        c.restore();
+      }
+    }
+
+    /**
+     * Dynamic articulated kinetic runner silhouette with glowing visor, bent limbs & flowing emerald scarf
+     */
+    function drawPictogram(c, x, y, opts = {}) {
+      const pose = opts.pose || 'idle';
+      const phase = opts.phase || 0;
+
+      c.save();
+      c.translate(x, y);
+
+      let lean = 0.05;
+      let bob = 0;
+      if (pose === 'pull') { lean = 0.56; bob = Math.abs(Math.sin(phase)) * 2.5; }
+      else if (pose === 'brace') { lean = 0.24; bob = Math.sin(phase * 0.5) * 1.5; }
+      else if (pose === 'work') { lean = 0.24; bob = Math.sin(phase) * 1.5; }
+      else if (pose === 'run') { lean = 0.26; bob = -Math.abs(Math.sin(phase)) * 5.5; }
+      else if (pose === 'jump') { lean = 0.22; bob = -4; }
+      else { bob = Math.sin(stateTime * 3.5) * 1.5; }
+
+      // Convert the crane handle to local coordinates for this pose only.
+      const reach = opts.reach || { x: x + 28, y: y - 30 };
+      const reachDX = reach.x - x;
+      const reachDY = reach.y - y - bob;
+      const workHand = {
+        x: reachDX * Math.cos(lean) + reachDY * Math.sin(lean),
+        y: -reachDX * Math.sin(lean) + reachDY * Math.cos(lean)
+      };
+      c.translate(0, bob);
+
+      // Flowing dynamic emerald energy scarf trailing behind the neck
+      c.save();
+      const neckX = Math.sin(lean) * 34;
+      const neckY = -Math.cos(lean) * 34;
+      const wind = pose === 'run' || pose === 'jump' ? 1.25 : (pose === 'pull' ? 0.9 : 0.45);
+      const flutter1 = Math.sin(phase * 1.1 + stateTime * 9) * 7 * wind;
+      const flutter2 = Math.cos(phase * 1.1 + stateTime * 7.5) * 11 * wind;
+      c.strokeStyle = C.GREEN;
+      c.shadowColor = C.GREEN;
+      c.shadowBlur = 10;
+      c.lineWidth = 4.5;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(neckX - 2, neckY);
+      c.quadraticCurveTo(neckX - 18 * wind, neckY - 4 + flutter1, neckX - 36 * wind, neckY + 4 + flutter2);
+      c.stroke();
+      c.strokeStyle = C.MINT;
+      c.lineWidth = 1.8;
+      c.stroke();
+      c.restore();
+
+      c.rotate(lean);
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+
+      // Helper to draw articulated 2-segment limb (hip->knee->foot or shoulder->elbow->hand)
+      function drawLimb(x0, y0, x1, y1, x2, y2, col, width) {
+        c.strokeStyle = col;
+        c.lineWidth = width;
+        c.beginPath();
+        c.moveTo(x0, y0);
+        c.lineTo(x1, y1);
+        c.lineTo(x2, y2);
+        c.stroke();
+      }
+
+      // Compute dynamic limb poses
+      const s = Math.sin(phase);
+      const cs = Math.cos(phase);
+
+      // Back arm & back leg (slightly dimmed for 3D depth separation)
+      if (pose === 'run') {
+        drawLimb(-1, -15, -s * 12 + 4, -8, -s * 16 - 4, -1 + Math.max(0, cs) * -5, '#92B8A4', 4.4);
+        drawLimb(0, -32, s * 10 - 2, -23, s * 16 + 4, -18, '#92B8A4', 3.6);
+      } else if (pose === 'jump') {
+        drawLimb(-1, -15, -10, -9, -17, -2, '#92B8A4', 4.4);
+        drawLimb(0, -32, -10, -35, -16, -42, '#92B8A4', 3.6);
+      } else if (pose === 'pull') {
+        drawLimb(-1, -15, 6 - s * 4, -7, 13 - s * 5, 0, '#92B8A4', 4.4);
+        drawLimb(0, -32, -11, -27, -20, -21, '#92B8A4', 3.6);
+      } else if (pose === 'work') {
+        drawLimb(-1, -15, 5, -7, 9, 0, '#92B8A4', 4.4);
+        drawLimb(0, -32, workHand.x * 0.45, -22, workHand.x - 3, workHand.y + 3, '#92B8A4', 3.6);
+      } else if (pose === 'brace') {
+        drawLimb(-1, -15, 5, -7, 9, 0, '#92B8A4', 4.4);
+        drawLimb(0, -32, -10, -26, -18, -20, '#92B8A4', 3.6);
+      } else {
+        drawLimb(-1, -15, 4, -7, 6, 0, '#92B8A4', 4.4);
+        drawLimb(0, -32, 7, -24, 9, -16, '#92B8A4', 3.6);
+      }
+
+      // Sleek tapered athletic torso
+      c.fillStyle = C.WHITE;
+      c.beginPath();
+      c.moveTo(-6, -35);
+      c.lineTo(6.5, -35);
+      c.lineTo(4, -14);
+      c.lineTo(-4.5, -14);
+      c.closePath();
+      c.fill();
+
+      // Subtle emerald chest core accent
+      c.fillStyle = C.GREEN;
+      c.fillRect(-1.5, -31, 4, 7);
+
+      // Front leg & front arm (bright crisp white)
+      if (pose === 'run') {
+        drawLimb(1, -15, s * 13 + 5, -8, s * 17 - 2, -1 + Math.max(0, -cs) * -5, C.WHITE, 4.8);
+        drawLimb(1, -32, -s * 10 - 2, -23, -s * 15 + 6, -18, C.WHITE, 4.0);
+      } else if (pose === 'jump') {
+        drawLimb(1, -15, 11, -12, 13, -3, C.WHITE, 4.8);
+        drawLimb(1, -32, 10, -36, 17, -44, C.WHITE, 4.0);
+      } else if (pose === 'pull') {
+        drawLimb(1, -15, -5 + s * 5, -7, -11 + s * 6, 0, C.WHITE, 4.8);
+        drawLimb(1, -32, -10, -29, -20, -25, C.WHITE, 4.0);
+      } else if (pose === 'work') {
+        drawLimb(1, -15, -5, -7, -9, 0, C.WHITE, 4.8);
+        drawLimb(1, -32, workHand.x * 0.5, -23, workHand.x, workHand.y, C.WHITE, 4.0);
+      } else if (pose === 'brace') {
+        drawLimb(1, -15, -5, -7, -9, 0, C.WHITE, 4.8);
+        drawLimb(1, -32, -10, -28, -18, -24, C.WHITE, 4.0);
+      } else {
+        drawLimb(1, -15, -4, -7, -6, 0, C.WHITE, 4.8);
+        drawLimb(1, -32, -7, -24, -9, -16, C.WHITE, 4.0);
+      }
+
+      // Stylized aerodynamic head + glowing emerald visor strip
+      c.fillStyle = C.WHITE;
+      c.beginPath();
+      c.arc(1, -44, 7.2, 0, Math.PI * 2);
+      c.fill();
+
+      c.fillStyle = C.GREEN;
+      c.fillRect(2.5, -46.2, 6, 2.8);
+
+      c.restore();
+      if (pose === 'work') return { x: reach.x, y: reach.y };
+    }
+
+    /**
+     * Reusable Stage-8 style gauge puller:
+     * Clamps directly onto the actual gauge bar edge at (edgeX, anchorY) and connects a taut rope to the player's hands!
+     */
+    function drawGaugePuller(c, edgeX, py, opts = {}) {
+      const pulling = !!opts.pulling;
+      const offset = opts.offset !== undefined ? opts.offset : 44;
+      const phase = opts.phase !== undefined ? opts.phase : stateTime * 15;
+      const scale = opts.scale || 1;
+      const anchorY = opts.anchorY !== undefined ? opts.anchorY : py;
+
+      const relAnchorY = (anchorY - py) / scale;
+      const handX = offset - 10;
+      const handY = -2;
+
+      c.save();
+      c.translate(edgeX, py);
+      c.scale(scale, scale);
+
+      // Anchor clamp & glowing ring mounted DIRECTLY on the gauge bar frontier (no floating stick!)
+      c.save();
+      c.fillStyle = pulling ? C.WHITE : C.MINT;
+      c.shadowColor = C.GREEN;
+      c.shadowBlur = pulling ? 12 : 5;
+      c.beginPath();
+      c.roundRect(-4, relAnchorY - 11, 8, 22, 4);
+      c.fill();
+      c.strokeStyle = C.WHITE;
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(4, relAnchorY, 4.5, 0, Math.PI * 2);
+      c.stroke();
+
+      // Taut luminous rope stretching directly from the gauge bar anchor into the player's hands
+      c.strokeStyle = pulling ? C.GREEN : C.MINT;
+      c.lineWidth = pulling ? 3.8 : 2.8;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(6, relAnchorY);
+      const midX = (6 + handX) * 0.5;
+      const midY = (relAnchorY + handY) * 0.5 + (pulling ? 0 : 4);
+      c.quadraticCurveTo(midX, midY, handX, handY);
+      c.stroke();
+
+      c.strokeStyle = C.WHITE;
+      c.lineWidth = 1.2;
+      c.stroke();
+      c.restore();
+
+      drawPictogram(c, offset, 22, { pose: pulling ? 'pull' : 'brace', phase });
+      c.restore();
+    }
+
+    /**
+     * True 3D Back-View Runner hauling dual emerald cables forward into the screen (fixes sideways 3D running!)
+     */
+    function drawBackViewPuller(c, x, y, opts = {}) {
+      const hauling = !!opts.hauling;
+      const jumping = !!opts.jumping;
+      const sliding = !!opts.sliding;
+      const phase = opts.phase || 0;
+      const bank = opts.bank || 0;
+
+      c.save();
+      c.translate(x, y);
+      c.rotate(bank * 0.18);
+
+      const stride = Math.sin(phase);
+      const bob = jumping ? -6 : -Math.abs(stride) * (hauling ? 7 : 3);
+      c.translate(0, bob);
+      if (sliding) c.scale(1.12, 0.54);
+
+      const kb = opts.knockback || 0;
+
+      // Dual glowing haul cables streaming from hips/hands backward to the gauge frontier behind feet
+      c.save();
+      c.strokeStyle = kb > 0.05 ? C.RED : (hauling ? C.GREEN : 'rgba(105, 240, 174, 0.55)');
+      c.shadowColor = kb > 0.05 ? C.RED : C.GREEN;
+      c.shadowBlur = kb > 0.05 ? 16 : (hauling ? 14 : 5);
+      c.lineWidth = hauling && kb <= 0.05 ? 3.5 : 2.2;
+      c.beginPath();
+      const slack = kb * 24;
+      c.moveTo(-13, -24); c.quadraticCurveTo(-22 - slack, -6 + slack * 0.5, -26, 22);
+      c.moveTo(13, -24); c.quadraticCurveTo(22 + slack, -6 + slack * 0.5, 26, 22);
+      c.stroke();
+      c.restore();
+
+      // Articulated legs seen from behind (alternating vertical pump + sole flash)
+      const leftLift = jumping ? 12 : Math.max(0, stride) * (hauling ? 15 : 7);
+      const rightLift = jumping ? 8 : Math.max(0, -stride) * (hauling ? 15 : 7);
+
+      c.lineCap = 'round';
+      // Left leg
+      c.strokeStyle = '#CBEAD9';
+      c.lineWidth = 6.5;
+      c.beginPath();
+      c.moveTo(-6, -18);
+      c.lineTo(-9, -8 - leftLift * 0.4);
+      c.lineTo(-8, -leftLift);
+      c.stroke();
+      // Right leg
+      c.strokeStyle = C.WHITE;
+      c.beginPath();
+      c.moveTo(6, -18);
+      c.lineTo(9, -8 - rightLift * 0.4);
+      c.lineTo(8, -rightLift);
+      c.stroke();
+
+      // Pumping arms seen from behind gripping the haul harness
+      const armL = Math.sin(phase + Math.PI) * (hauling ? 7 : 3);
+      const armR = Math.sin(phase) * (hauling ? 7 : 3);
+      c.strokeStyle = C.WHITE;
+      c.lineWidth = 5;
+      c.beginPath();
+      c.moveTo(-10, -37); c.lineTo(-17, -28 + armL * 0.5); c.lineTo(-13, -23 + armL);
+      c.moveTo(10, -37); c.lineTo(17, -28 + armR * 0.5); c.lineTo(13, -23 + armR);
+      c.stroke();
+
+      // Athletic back torso (tapered shoulders -> waist, leaning into the screen)
+      c.fillStyle = C.WHITE;
+      c.beginPath();
+      c.moveTo(-12, -40);
+      c.lineTo(12, -40);
+      c.lineTo(8, -17);
+      c.lineTo(-8, -17);
+      c.closePath();
+      c.fill();
+
+      // Spine energy core bar on back
+      c.fillStyle = hauling ? C.GREEN : '#1D5E3B';
+      c.fillRect(-2.5, -36, 5, 14);
+
+      // Head from behind + subtle emerald rim
+      c.fillStyle = C.WHITE;
+      c.beginPath();
+      c.arc(0, -49, 8.2, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = C.GREEN;
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(0, -49, 8.2, Math.PI * 0.15, Math.PI * 0.85);
+      c.stroke();
+
+      // Flowing emerald scarf streaming backward toward the camera
+      const flut = Math.sin(stateTime * 14 + phase) * 5;
+      c.save();
+      c.strokeStyle = C.GREEN;
+      c.shadowColor = C.GREEN;
+      c.shadowBlur = 10;
+      c.lineWidth = 5;
+      c.beginPath();
+      c.moveTo(0, -41);
+      c.quadraticCurveTo(flut * 0.6, -32, flut, -18 + (hauling ? 8 : 0));
+      c.stroke();
+      c.restore();
+
+      c.restore();
+    }
+
+    /**
+     * Subtle continuous progress spine at the bottom of the screen during gameplay
+     */
+    function drawBottomSpine(c) {
+      const playStates = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8'];
+      if (!playStates.includes(state)) return;
+      const w = 400, h = 6;
+      const x = LW / 2 - w / 2, y = LH - 18;
+      const prog = clamp((globalPct - 99.30) / 0.60, 0, 1);
+
+      c.fillStyle = '#0D1E15';
+      c.fillRect(x, y, w, h);
+      c.fillStyle = C.GREEN;
+      c.fillRect(x, y, w * prog, h);
+
+      // Stage dividers (8 stages)
+      c.fillStyle = C.BLACK;
+      for (let i = 1; i < 8; i++) {
+        c.fillRect(x + (w * i) / 8 - 1, y, 2, h);
+      }
+
+      // Bright current position needle
+      c.fillStyle = C.WHITE;
+      c.fillRect(x + w * prog - 1.5, y - 3, 3, h + 6);
+    }
+
+    /**
+     * Floating mid-air hand/mouse gesture guide shown before player uses mouse/controls on each stage
+     */
+    function drawGestureGuide(c) {
+      if (stageGuideAlpha <= 0.02) return;
+      // Only show pointer/finger guide where mouse/touch actually works; keep S4/S6 clean (keyboard-driven)
+      const pointerStates = ['S2', 'S3', 'S7', 'S8'];
+      if (!pointerStates.includes(state)) return;
+
+      const t = (stateTime * 0.62) % 1;
+      const moveT = easeInOutCubic(clamp((t - 0.14) / 0.62, 0, 1));
+      const pressing = t >= 0.10 && t <= 0.82;
+      const clickPulse = t >= 0.08 && t < 0.34 ? (t - 0.08) / 0.26 : -1;
+
+      let sx = LW / 2, sy = LH / 2, ex = LW / 2, ey = LH / 2;
+      let cx = LW / 2, cy = LH / 2;
+      let mode = 'drag'; // drag | tap
+
+      if (state === 'S2' && s2.mode === 'DRAW') {
+        // Arcing bridge drag across the broken canyon
+        sx = 310; sy = 415; ex = 970; ey = 415;
+        cx = lerp(sx, ex, moveT);
+        cy = 415 - Math.sin(moveT * Math.PI) * 78;
+        mode = 'drag';
+      } else if (state === 'S3') {
+        // Short horizontal drag/slide gesture inside the 3D tunnel
+        sx = LW / 2 - 72; sy = LH * 0.68; ex = LW / 2 + 72; ey = LH * 0.68;
+        const swing = Math.sin(t * Math.PI * 2) * 0.5 + 0.5;
+        cx = lerp(sx, ex, swing);
+        cy = sy;
+        mode = 'drag';
+      } else if (state === 'S7') {
+        if (s7.solved) return;
+        cx = LW / 2; cy = LH / 2;
+        mode = 'tap';
+      } else if (state === 'S8') {
+        // Drag right & weave vertically to pull the gauge bar
+        sx = 310; sy = LH / 2; ex = 560; ey = LH / 2;
+        cx = lerp(sx, ex, moveT);
+        cy = LH / 2 + Math.sin(moveT * Math.PI * 2) * 44;
+        mode = 'drag';
+      } else {
+        return;
+      }
+
+      c.save();
+      c.globalAlpha = stageGuideAlpha * 0.92;
+
+      // Dashed motion trajectory path
+      if (mode === 'drag') {
+        c.save();
+        c.strokeStyle = 'rgba(0, 230, 118, 0.55)';
+        c.lineWidth = 3;
+        c.setLineDash([8, 8]);
+        c.beginPath();
+        if (state === 'S2') {
+          c.moveTo(sx, sy);
+          c.quadraticCurveTo((sx + ex) * 0.5, sy - 156, ex, ey);
+        } else {
+          c.moveTo(sx, sy);
+          c.lineTo(ex, ey);
+        }
+        c.stroke();
+        c.setLineDash([]);
+
+        // Endpoint glow dot
+        c.fillStyle = C.MINT;
+        c.beginPath();
+        c.arc(ex, ey, 5, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+
+      // Click / press ripple ring at finger tip
+      if (clickPulse >= 0 || pressing) {
+        const rp = clickPulse >= 0 ? clickPulse : ((stateTime * 1.8) % 1);
+        c.strokeStyle = `rgba(0, 230, 118, ${((1 - rp) * 0.85).toFixed(3)})`;
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.arc(cx, cy, 10 + rp * 26, 0, Math.PI * 2);
+        c.stroke();
+      }
+
+      // Crisp rounded floating pointer-hand icon
+      c.save();
+      c.translate(cx, cy);
+      c.scale(pressing ? 0.92 : 1.0, pressing ? 0.92 : 1.0);
+      c.shadowColor = C.GREEN;
+      c.shadowBlur = 16;
+
+      // Stylised minimalist hand pointer (index finger pointing up-left to exact contact point 0,0)
+      c.fillStyle = '#FFFFFF';
+      c.strokeStyle = '#061A10';
+      c.lineWidth = 2.5;
+      c.lineJoin = 'round';
+      c.lineCap = 'round';
+      c.beginPath();
+      // Index finger tip at (0,0)
+      c.moveTo(0, 0);
+      c.quadraticCurveTo(6, -2, 8, 5);
+      c.lineTo(10, 18);
+      // Curled middle/ring/pinky bumps
+      c.quadraticCurveTo(15, 14, 18, 19);
+      c.quadraticCurveTo(23, 16, 26, 22);
+      c.quadraticCurveTo(31, 20, 32, 27);
+      // Outer palm & wrist
+      c.quadraticCurveTo(33, 39, 24, 44);
+      c.lineTo(10, 44);
+      // Thumb side
+      c.quadraticCurveTo(0, 40, -6, 30);
+      c.quadraticCurveTo(-11, 24, -6, 20);
+      c.quadraticCurveTo(-2, 18, 2, 23);
+      c.lineTo(-2, 6);
+      c.quadraticCurveTo(-3, 1, 0, 0);
+      c.closePath();
+      c.fill();
+      c.stroke();
+
+      // Small emerald wrist accent dot
+      c.fillStyle = C.GREEN;
+      c.beginPath();
+      c.arc(16, 34, 3.2, 0, Math.PI * 2);
+      c.fill();
+
+      c.restore();
+      c.restore();
+    }
+
+    // =========================================================================
+    // PHASE 0: SILENT FAKE LOADING INTRO (0% -> 99.0% -> 99.1% -> 99.2% -> 99.3%)
+    // =========================================================================
+    const intro = {
+      pct: 0,
+      phase: 'RAMP', // RAMP | H990 | H991 | H992 | H993
+      t: 0
+    };
+
+    function initIntro() {
+      state = 'INTRO';
+      intro.pct = 0;
+      intro.phase = 'RAMP';
+      intro.t = 0;
+      totalTime = 0;
+      failCount = 0;
+      globalPct = 0;
+      syncUI();
+    }
+
+    function updateIntro(dt) {
+      intro.t += dt;
+      if (intro.phase === 'RAMP') {
+        const k = clamp(intro.t / 1.85, 0, 1);
+        intro.pct = easeOutExpo(k) * 99.0;
+        if (k >= 1) {
+          intro.pct = 99.0;
+          intro.phase = 'H990';
+          intro.t = 0;
+        }
+      } else if (intro.phase === 'H990' && intro.t >= 2.5) {
+        intro.pct = 99.1;
+        intro.phase = 'H991';
+        intro.t = 0;
+      } else if (intro.phase === 'H991' && intro.t >= 2.0) {
+        intro.pct = 99.2;
+        intro.phase = 'H992';
+        intro.t = 0;
+      } else if (intro.phase === 'H992' && intro.t >= 2.0) {
+        intro.pct = 99.3;
+        intro.phase = 'H993';
+        intro.t = 0;
+      } else if (intro.phase === 'H993' && intro.t >= 2.0) {
+        globalPct = 99.30;
+        initReveal3D();
+      }
+    }
+
+    function drawFakeLoading(c, pct, showLabel = true, isZeroReset = false) {
+      c.fillStyle = C.BLACK;
+      c.fillRect(0, 0, LW, LH);
+
+      const bw = 540;
+      const bh = 22;
+      const bx = LW / 2 - bw / 2;
+      const by = LH / 2 - bh / 2;
+      const fillRatio = clamp(pct / 100, 0, 1);
+
+      // Rounded clean loading bar track
+      c.fillStyle = C.TRACK;
+      c.beginPath();
+      c.roundRect(bx, by, bw, bh, 11);
+      c.fill();
+
+      // Solid emerald fill
+      if (fillRatio > 0.001) {
+        c.fillStyle = C.GREEN;
+        c.beginPath();
+        c.roundRect(bx, by, Math.max(12, bw * fillRatio), bh, 11);
+        c.fill();
+      }
+
+      // Crisp track border
+      c.strokeStyle = C.BORDER;
+      c.lineWidth = 2;
+      c.beginPath();
+      c.roundRect(bx, by, bw, bh, 11);
+      c.stroke();
+
+      if (showLabel) {
+        const pctStr = pct >= 99 ? `${pct.toFixed(1)}%` : `${Math.floor(pct)}%`;
+        c.fillStyle = C.WHITE;
+        c.font = `800 32px ${FONT_UI}`;
+        c.textAlign = 'center';
+        c.fillText(pctStr, LW / 2, by - 22);
+
+        c.fillStyle = '#5E806E';
+        c.font = `700 14px ${FONT_UI}`;
+        c.fillText(isZeroReset ? 'SYSTEM REBOOTING...' : 'LOADING...', LW / 2, by + bh + 32);
+      }
+    }
+
+    // =========================================================================
+    // 3D BENT GAUGE BAR ROUTE & MATCH-CUT TRANSITION ENGINE
+    // =========================================================================
+    // Continuous 90° stair-stepped 3D path from Stage 1 (99.30%) to Ending (99.90%)
+    const ROUTE_PTS = [
+      { x: -900, y: 0, z: 0 },    // 0: Intro bar tail
+      { x: -120, y: 0, z: 0 },    // 1: Stage 1 start (99.30%)
+      { x: 460,  y: 0, z: 0 },    // 2: Stage 2 start (99.38%)
+      { x: 460,  y: 0, z: 540 },  // 3: Stage 3 start (99.45%)
+      { x: 1020, y: 0, z: 540 },  // 4: Stage 4 start (99.53%)
+      { x: 1020, y: -420, z: 540 }, // 5: Stage 5 vertical climb (99.60%)
+      { x: 1020, y: -420, z: 1120 }, // 6: Stage 6 3D runner (99.68%)
+      { x: 1620, y: -420, z: 1120 }, // 7: Stage 7 circuit (99.75%)
+      { x: 2200, y: -420, z: 1120 }, // 8: Stage 8 pull (99.83%)
+      { x: 2820, y: -420, z: 1120 }  // 9: Ending 99.90%
+    ];
+
+    function sampleRoutePoint(segFloat) {
+      const idx = clamp(Math.floor(segFloat), 0, ROUTE_PTS.length - 2);
+      const frac = clamp(segFloat - idx, 0, 1);
+      const a = ROUTE_PTS[idx];
+      const b = ROUTE_PTS[idx + 1];
+      return {
+        x: lerp(a.x, b.x, frac),
+        y: lerp(a.y, b.y, frac),
+        z: lerp(a.z, b.z, frac)
+      };
+    }
+
+    /**
+     * Renders the unbroken 3D bent polygon gauge ribbon with solid directional lighting
+     */
+    function draw3DGaugeRoute(c, cam, fillSegFloat) {
+      c.fillStyle = C.BLACK;
+      c.fillRect(0, 0, LW, LH);
+
+      const yaw = cam.yaw || 0;
+      const pitch = cam.pitch || 0;
+      const roll = cam.roll || 0;
+      const focal = cam.focal || 640;
+
+      const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+      const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+      const cosR = Math.cos(roll), sinR = Math.sin(roll);
+
+      function project3D(wx, wy, wz) {
+        const dx = wx - cam.x;
+        const dy = wy - cam.y;
+        const dz = wz - cam.z;
+        // Yaw
+        const x1 = dx * cosY - dz * sinY;
+        const z1 = dx * sinY + dz * cosY;
+        // Pitch
+        const y2 = dy * cosP - z1 * sinP;
+        const z2 = dy * sinP + z1 * cosP;
+        if (z2 < 24) return null;
+        // Roll
+        const x3 = x1 * cosR - y2 * sinR;
+        const y3 = x1 * sinR + y2 * cosR;
+        const sc = focal / z2;
+        return { x: LW / 2 + x3 * sc, y: LH / 2 + y3 * sc, z: z2, sc };
+      }
+
+      const faces = [];
+      const halfW = 34;
+      const halfH = 18;
+
+      function pushBox(x0, x1, y0, y1, z0, z1, filled) {
+        const bx0 = Math.min(x0, x1) - halfW;
+        const bx1 = Math.max(x0, x1) + halfW;
+        const by0 = Math.min(y0, y1) - halfH;
+        const by1 = Math.max(y0, y1) + halfH;
+        const bz0 = Math.min(z0, z1) - halfW;
+        const bz1 = Math.max(z0, z1) + halfW;
+
+        const v = [
+          project3D(bx0, by0, bz0), project3D(bx1, by0, bz0),
+          project3D(bx1, by1, bz0), project3D(bx0, by1, bz0),
+          project3D(bx0, by0, bz1), project3D(bx1, by0, bz1),
+          project3D(bx1, by1, bz1), project3D(bx0, by1, bz1)
+        ];
+        if (v.some((p) => !p)) return;
+
+        const pal = filled
+          ? { top: '#69F0AE', front: '#00E676', side: '#00A854', edge: 'rgba(220,255,235,0.45)' }
+          : { top: '#142B1E', front: '#0B1810', side: '#07100B', edge: 'rgba(29,66,46,0.75)' };
+
+        const quads = [
+          { idx: [0, 1, 5, 4], col: pal.top },
+          { idx: [3, 2, 6, 7], col: pal.side },
+          { idx: [0, 1, 2, 3], col: pal.front },
+          { idx: [4, 5, 6, 7], col: pal.front },
+          { idx: [0, 3, 7, 4], col: pal.side },
+          { idx: [1, 2, 6, 5], col: pal.side }
+        ];
+
+        for (const q of quads) {
+          const pts = q.idx.map((i) => v[i]);
+          const avgZ = (pts[0].z + pts[1].z + pts[2].z + pts[3].z) * 0.25;
+          faces.push({ pts, col: q.col, edge: pal.edge, z: avgZ });
+        }
+      }
+
+      // Subdivide each segment so the emerald fill advances smoothly along the continuous 3D ribbon
+      const SUBS = 6;
+      for (let i = 0; i < ROUTE_PTS.length - 1; i++) {
+        const a = ROUTE_PTS[i];
+        const b = ROUTE_PTS[i + 1];
+        for (let s = 0; s < SUBS; s++) {
+          const t0 = s / SUBS;
+          const t1 = (s + 1) / SUBS;
+          const segPos = i + (t0 + t1) * 0.5;
+          const filled = segPos <= fillSegFloat;
+          pushBox(
+            lerp(a.x, b.x, t0), lerp(a.x, b.x, t1),
+            lerp(a.y, b.y, t0), lerp(a.y, b.y, t1),
+            lerp(a.z, b.z, t0), lerp(a.z, b.z, t1),
+            filled
+          );
+        }
+      }
+
+      faces.sort((a, b) => b.z - a.z);
+      for (const f of faces) {
+        c.beginPath();
+        c.moveTo(f.pts[0].x, f.pts[0].y);
+        c.lineTo(f.pts[1].x, f.pts[1].y);
+        c.lineTo(f.pts[2].x, f.pts[2].y);
+        c.lineTo(f.pts[3].x, f.pts[3].y);
+        c.closePath();
+        c.fillStyle = f.col;
+        c.fill();
+        // Clean solid silhouette without interior wireframe line clutter
+        c.strokeStyle = f.col;
+        c.lineWidth = 0.8;
+        c.stroke();
+      }
+
+      // Glowing frontier beacon at the exact tip of the filled 3D gauge
+      const tip = sampleRoutePoint(fillSegFloat);
+      const tipProj = project3D(tip.x, tip.y - 10, tip.z);
+      if (tipProj) {
+        c.save();
+        c.shadowColor = C.GREEN;
+        c.shadowBlur = 24;
+        c.fillStyle = C.WHITE;
+        c.beginPath();
+        c.arc(tipProj.x, tipProj.y, clamp(10 * tipProj.sc, 4, 18), 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+    }
+
+    const reveal3d = { t: 0, dur: 2.35 };
+
+    function initReveal3D() {
+      state = 'REVEAL_3D';
+      reveal3d.t = 0;
+      SFX.swoosh();
+      syncUI();
+    }
+
+    function updateReveal3D(dt) {
+      reveal3d.t += dt;
+      if (reveal3d.t >= reveal3d.dur) {
+        stageIntroT = 0.42;
+        initStage1();
+      }
+    }
+
+    function drawReveal3D(c) {
+      const k = clamp(reveal3d.t / reveal3d.dur, 0, 1);
+      const e = easeInOutCubic(k);
+      // Sweep from 2D head-on view -> high isometric overview -> dive into Stage 1
+      const focus = sampleRoutePoint(lerp(1.0, 4.2, Math.sin(k * Math.PI) * 0.65));
+      const cam = {
+        x: focus.x - lerp(0, 320, Math.sin(k * Math.PI)),
+        y: focus.y - lerp(0, 380, Math.sin(k * Math.PI)),
+        z: focus.z - lerp(620, 960, Math.sin(k * Math.PI)) + (k > 0.72 ? easeInOutCubic((k - 0.72) / 0.28) * 420 : 0),
+        yaw: Math.sin(k * Math.PI) * 0.42,
+        pitch: Math.sin(k * Math.PI) * 0.34,
+        roll: Math.sin(k * Math.PI * 2) * 0.06,
+        focal: lerp(640, 820, e)
+      };
+      draw3DGaugeRoute(c, cam, 1.0);
+    }
+
+    const trans = {
+      type: 'ROUTE_3D',
+      t: 0,
+      dur: 1.75,
+      nextFn: null,
+      fromStage: 1,
+      toStage: 2
+    };
+
+    function startTrans(type, dur, nextFn, opts = {}) {
+      // Capture current screen frame for seamless match-cut zoom-out
+      try {
+        snapCtx.clearRect(0, 0, LW, LH);
+        snapCtx.drawImage(canvas, 0, 0, LW, LH);
+        hasSnap = true;
+      } catch (_) {
+        hasSnap = false;
+      }
+
+      state = 'TRANS';
+      trans.type = type;
+      trans.t = 0;
+      trans.dur = dur;
+      trans.nextFn = nextFn;
+      trans.fromStage = opts.fromStage !== undefined ? opts.fromStage : 1;
+      trans.toStage = opts.toStage !== undefined ? opts.toStage : trans.fromStage + 1;
+      SFX.swoosh();
+      syncUI();
+    }
+
+    function updateTrans(dt) {
+      trans.t += dt;
+      if (trans.t >= trans.dur) {
+        stageIntroT = 0.42;
+        if (trans.nextFn) trans.nextFn();
+      }
+    }
+
+    function drawTrans(c) {
+      const k = clamp(trans.t / trans.dur, 0, 1);
+
+      if (trans.type === 'S5_BAR_TURN') {
+        drawS5BarTurn(c, k);
+        return;
+      }
+
+      if (trans.type === 'ZOOM_TO_TUNNEL') {
+        c.fillStyle = C.BLACK;
+        c.fillRect(0, 0, LW, LH);
+        drawMorphBarToTunnel(c, k, stateTime);
+        return;
+      }
+
+      if (trans.type === 'ROUTE_3D_TUNNEL') {
+        if (k < 0.44) {
+          const rk = k / 0.44;
+          const pos = sampleRoutePoint(lerp(trans.fromStage, trans.toStage, easeInOutCubic(rk)));
+          draw3DGaugeRoute(c, {
+            x: pos.x - 180 * Math.sin(rk * Math.PI),
+            y: pos.y - 260 * Math.sin(rk * Math.PI),
+            z: pos.z - lerp(320, 760, Math.sin(rk * Math.PI)),
+            yaw: 0.32 * Math.sin(rk * Math.PI),
+            pitch: 0.28 * Math.sin(rk * Math.PI),
+            roll: -0.09 * Math.sin(rk * Math.PI),
+            focal: 660
+          }, lerp(trans.fromStage, trans.toStage, easeInOutCubic(rk)));
+        } else {
+          c.fillStyle = C.BLACK;
+          c.fillRect(0, 0, LW, LH);
+          drawMorphBarToTunnel(c, (k - 0.44) / 0.56, stateTime);
+        }
+        return;
+      }
+
+      // ROUTE_3D & TO_ENDING: Match-cut zoom-out -> 3D bent gauge fill sweep -> whip-dive zoom-in
+      const e = easeInOutCubic(k);
+      const fillSeg = lerp(trans.fromStage, trans.toStage, e);
+      const focus = sampleRoutePoint(fillSeg);
+      const arc = Math.sin(k * Math.PI);
+
+      const cam = {
+        x: focus.x - 240 * arc,
+        y: focus.y - 310 * arc,
+        z: focus.z - lerp(260, 840, arc),
+        yaw: 0.36 * arc * (trans.fromStage % 2 === 0 ? -1 : 1),
+        pitch: 0.32 * arc,
+        roll: 0.08 * Math.sin(k * Math.PI * 2),
+        focal: lerp(720, 620, arc)
+      };
+      draw3DGaugeRoute(c, cam, fillSeg);
+
+      // Match-cut exiting frame smoothly shrinking into the 3D gauge bar during first 24%
+      if (hasSnap && k < 0.24) {
+        const sk = k / 0.24;
+        const sc = lerp(1.0, 0.22, easeOutCubic(sk));
+        c.save();
+        c.globalAlpha = 1 - easeInOutCubic(sk);
+        c.translate(LW / 2, LH / 2);
+        c.rotate(sk * 0.08);
+        c.scale(sc, sc);
+        c.drawImage(snapCanvas, -LW / 2, -LH / 2, LW, LH);
+        c.restore();
+      }
+
+      // Subtle motion speed lines during the high-velocity dive into the next stage
+      if (k > 0.68 && trans.type !== 'TO_ENDING') {
+        const dk = (k - 0.68) / 0.32;
+        c.save();
+        c.strokeStyle = `rgba(0, 230, 118, ${(dk * 0.32).toFixed(3)})`;
+        c.lineWidth = 2;
+        for (let i = 0; i < 16; i++) {
+          const ang = (i / 16) * Math.PI * 2;
+          const r0 = lerp(240, 90, dk);
+          const r1 = r0 + 180 * dk;
+          c.beginPath();
+          c.moveTo(LW / 2 + Math.cos(ang) * r0, LH / 2 + Math.sin(ang) * r0);
+          c.lineTo(LW / 2 + Math.cos(ang) * r1, LH / 2 + Math.sin(ang) * r1);
+          c.stroke();
+        }
+        c.restore();
+      }
+    }
+
+    // =========================================================================
+    // STAGE 1 (99.30% -> 99.38%): HAMMER CALIBRATION + CONTINUOUS GAUGE PULL
+    // =========================================================================
+    const s1 = {
+      hits: 0,
+      maxHits: 4,
+      prog: 0.16,
+      targetProg: 0.16,
+      ringR: 130,
+      targetR: 72,
+      ringSpd: 145,
+      barPos: 0.5,
+      barDir: 1,
+      zoneCenter: 0.5,
+      zoneWidth: 0.20,
+      zoneFlash: 0,
+      hammerSwing: 0,
+      pullBurstT: 0,
+      feedback: '',
+      feedbackCol: C.GREEN,
+      feedbackT: 0,
+      shakeT: 0,
+      particles: []
+    };
+
+    function randomizeS1Zone() {
+      s1.targetR = 54 + Math.random() * 40;
+      s1.ringR = s1.targetR + 68 + Math.random() * 24;
+      s1.ringSpd = 128 + s1.hits * 18 + Math.random() * 24;
+      s1.zoneCenter = 0.24 + Math.random() * 0.52;
+      s1.zoneWidth = Math.max(0.14, 0.22 - s1.hits * 0.018);
+      s1.zoneFlash = 0.45;
+    }
+
+    function initStage1() {
+      state = 'S1';
+      s1.hits = 0;
+      s1.prog = 0.16;
+      s1.targetProg = 0.16;
+      s1.barPos = 0.15;
+      s1.barDir = 1;
+      s1.hammerSwing = 0;
+      s1.pullBurstT = 0;
+      s1.feedback = '';
+      s1.feedbackT = 0;
+      s1.shakeT = 0;
+      s1.particles = [];
+      randomizeS1Zone();
+      globalPct = 99.30;
+      syncUI();
+    }
+
+    function triggerS1Strike() {
+      s1.hammerSwing = 1.0;
+      const distRing = Math.abs(s1.ringR - s1.targetR);
+      const distBar = Math.abs(s1.barPos - s1.zoneCenter);
+      const perfect = distRing < 13 || distBar < s1.zoneWidth * 0.34;
+      const good = distRing < 28 || distBar < s1.zoneWidth * 0.72;
+
+      if (perfect || good) {
+        s1.hits++;
+        s1.targetProg = clamp(0.16 + (s1.hits / s1.maxHits) * 0.80, 0, 0.96);
+        s1.pullBurstT = 0.55;
+        s1.shakeT = 0.16;
+        s1.feedback = perfect ? 'PERFECT!' : 'GOOD';
+        s1.feedbackCol = perfect ? C.MINT : C.GREEN;
+        s1.feedbackT = 0.75;
+        if (perfect) SFX.hammerPerfect();
+        else SFX.hammerGood();
+
+        const edgeX = LW * s1.prog;
+        for (let i = 0; i < 18; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 120 + Math.random() * 260;
+          s1.particles.push({
+            x: edgeX,
+            y: LH / 2,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            life: 0.45 + Math.random() * 0.25,
+            col: i % 3 === 0 ? C.WHITE : C.GREEN
+          });
+        }
+
+        if (s1.hits >= s1.maxHits) {
+          globalPct = 99.38;
+          startTrans('ROUTE_3D', 1.75, initStage2, { fromStage: 1, toStage: 2 });
+          return;
+        }
+        randomizeS1Zone();
+      } else {
+        failCount++;
+        s1.shakeT = 0.22;
+        s1.feedback = 'MISS';
+        s1.feedbackCol = C.RED;
+        s1.feedbackT = 0.65;
+        SFX.hammerMiss();
+        randomizeS1Zone();
+      }
+    }
+
+    function updateStage1(dt) {
+      if (s1.hammerSwing > 0) s1.hammerSwing = Math.max(0, s1.hammerSwing - dt * 3.8);
+      if (s1.pullBurstT > 0) s1.pullBurstT = Math.max(0, s1.pullBurstT - dt);
+      if (s1.feedbackT > 0) s1.feedbackT = Math.max(0, s1.feedbackT - dt);
+      if (s1.shakeT > 0) s1.shakeT = Math.max(0, s1.shakeT - dt);
+      if (s1.zoneFlash > 0) s1.zoneFlash = Math.max(0, s1.zoneFlash - dt);
+
+      s1.prog = lerp(s1.prog, s1.targetProg, Math.min(1, dt * 7.5));
+      globalPct = 99.30 + clamp((s1.prog - 0.16) / 0.80, 0, 1) * 0.08;
+
+      // Shrinking calibration ring
+      s1.ringR -= s1.ringSpd * dt;
+      if (s1.ringR < 18) {
+        s1.ringR = s1.targetR + 74;
+      }
+
+      // Moving timing needle synced with the dynamic target zone
+      const barSpd = 0.88 + s1.hits * 0.14;
+      s1.barPos += s1.barDir * barSpd * dt;
+      if (s1.barPos >= 1) { s1.barPos = 1; s1.barDir = -1; }
+      if (s1.barPos <= 0) { s1.barPos = 0; s1.barDir = 1; }
+
+      for (let i = s1.particles.length - 1; i >= 0; i--) {
+        const pt = s1.particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vy += 420 * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) s1.particles.splice(i, 1);
+      }
+
+      if (justPressed.Space || justPressed.Enter || pointer.justDown) {
+        triggerS1Strike();
+      }
+    }
+
+    function drawStage1(c) {
+      drawObsidianGrid(c, 0.28);
+      const ox = s1.shakeT > 0 ? (Math.random() - 0.5) * 14 : 0;
+      const oy = s1.shakeT > 0 ? (Math.random() - 0.5) * 12 : 0;
+
+      c.save();
+      c.translate(ox, oy);
+
+      const bh = 88;
+      const by = LH / 2 - bh / 2;
+      const edgeX = LW * s1.prog;
+
+      // Full edge-to-edge continuous liquid gauge bar (0 -> LW)
+      drawLiquidGauge(c, 0, by, LW, bh, s1.prog, stateTime * 1.6, {
+        amp: 9,
+        border: null,
+        bg: C.TRACK
+      });
+
+      c.strokeStyle = C.BORDER;
+      c.lineWidth = 2.5;
+      c.beginPath();
+      c.moveTo(0, by); c.lineTo(LW, by);
+      c.moveTo(0, by + bh); c.lineTo(LW, by + bh);
+      c.stroke();
+
+      // Player gripping & pulling the gauge bar forward right ahead of the frontier
+      drawGaugePuller(c, edgeX, LH / 2, {
+        pulling: s1.pullBurstT > 0,
+        anchorY: LH / 2,
+        offset: 56,
+        phase: stateTime * 16
+      });
+
+      // Dynamic Calibration Ring centered directly on the gauge frontier lock
+      const rx = clamp(edgeX, 220, LW - 240);
+      const ry = LH / 2;
+      c.save();
+      c.strokeStyle = s1.zoneFlash > 0 ? C.WHITE : C.GREEN;
+      c.lineWidth = 5;
+      c.shadowColor = C.GREEN;
+      c.shadowBlur = 14;
+      c.beginPath();
+      c.arc(rx, ry, s1.targetR, 0, Math.PI * 2);
+      c.stroke();
+
+      c.shadowBlur = 0;
+      c.strokeStyle = C.WHITE;
+      c.lineWidth = 2.5;
+      c.beginPath();
+      c.arc(rx, ry, s1.ringR, 0, Math.PI * 2);
+      c.stroke();
+      c.restore();
+
+      // Dynamic shifting timing bar below the gauge
+      const tbW = 420, tbH = 14;
+      const tbX = LW / 2 - tbW / 2, tbY = by + bh + 66;
+      c.fillStyle = C.TRACK;
+      c.beginPath(); c.roundRect(tbX, tbY, tbW, tbH, 7); c.fill();
+
+      const zX = tbX + (s1.zoneCenter - s1.zoneWidth * 0.5) * tbW;
+      const zW = s1.zoneWidth * tbW;
+      c.fillStyle = s1.zoneFlash > 0 ? C.WHITE : C.GREEN;
+      c.beginPath(); c.roundRect(zX, tbY, zW, tbH, 6); c.fill();
+
+      const needleX = tbX + s1.barPos * tbW;
+      c.fillStyle = C.WHITE;
+      c.fillRect(needleX - 3, tbY - 6, 6, tbH + 12);
+
+      // Hit pips
+      for (let i = 0; i < s1.maxHits; i++) {
+        c.fillStyle = i < s1.hits ? C.GREEN : '#1B3A28';
+        c.beginPath();
+        c.arc(LW / 2 - 36 + i * 24, tbY + 38, 5.5, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      // Shatter particles
+      for (const pt of s1.particles) {
+        c.fillStyle = pt.col;
+        c.fillRect(pt.x - 3, pt.y - 3, 6, 6);
+      }
+
+      // Feedback callout
+      if (s1.feedbackT > 0) {
+        c.fillStyle = s1.feedbackCol;
+        c.font = `800 22px ${FONT_UI}`;
+        c.textAlign = 'center';
+        c.fillText(s1.feedback, rx, ry - s1.targetR - 22);
+      }
+
+      // 1st-person kinetic emerald hammer on the lower right
+      c.save();
+      const swing = Math.sin(s1.hammerSwing * Math.PI);
+      c.translate(LW * 0.78 - swing * 120, LH * 0.86 - swing * 130);
+      c.rotate(-0.35 - swing * 0.88);
+      c.fillStyle = '#0D2116';
+      c.strokeStyle = C.WHITE;
+      c.lineWidth = 2.5;
+      c.fillRect(-10, -20, 20, 175);
+      c.strokeRect(-10, -20, 20, 175);
+
+      c.fillStyle = C.GREEN;
+      c.beginPath();
+      c.roundRect(-62, -74, 124, 58, 10);
+      c.fill();
+      c.strokeStyle = C.WHITE;
+      c.lineWidth = 2.5;
+      c.stroke();
+      c.restore();
+
+      c.restore();
+    }
+
+    // =========================================================================
+    // STAGE 2 (99.40% -> 99.50%): 2D BRUSH BRIDGE (REAL PIXEL COLLISION)
+    // =========================================================================
+    const colCanvas = document.createElement('canvas');
+    colCanvas.width = LW;
+    colCanvas.height = LH;
+    const colCtx = colCanvas.getContext('2d', { willReadFrequently: true });
+
+    const s2 = {
+      floorY: 430,
+      gapX1: 270,
+      gapX2: 1010,
+      mode: 'DRAW', // DRAW | RUN
+      strokes: [],
+      curStroke: null,
+      inkUsed: 0,
+      inkMax: 1500,
+      drones: [
+        { x: 470, cy: 360, amp: 80, spd: 2.1, phase: 0 },
+        { x: 650, cy: 380, amp: 95, spd: 2.5, phase: 2.0 },
+        { x: 830, cy: 355, amp: 80, spd: 2.2, phase: 4.1 }
+      ],
+      p: { x: 140, y: 430, vy: 0, onGround: true, phase: 0 }
+    };
+
+    function rebuildS2Collision() {
+      colCtx.clearRect(0, 0, LW, LH);
+      colCtx.fillStyle = '#00E676';
+      colCtx.fillRect(0, s2.floorY, s2.gapX1, 64);
+      colCtx.fillRect(s2.gapX2, s2.floorY, LW - s2.gapX2, 64);
+
+      colCtx.lineCap = 'round';
+      colCtx.lineJoin = 'round';
+      colCtx.strokeStyle = '#00E676';
+      colCtx.lineWidth = 22;
+      for (const st of s2.strokes) {
+        if (st.pts.length < 2) continue;
+        colCtx.beginPath();
+        colCtx.moveTo(st.pts[0].x, st.pts[0].y);
+        for (let i = 1; i < st.pts.length; i++) colCtx.lineTo(st.pts[i].x, st.pts[i].y);
+        colCtx.stroke();
+      }
+    }
+
+    function isSolidPixel(px, py) {
+      const ix = Math.round(px);
+      const iy = Math.round(py);
+      if (ix < 0 || ix >= LW || iy < 0 || iy >= LH) return false;
+      return colCtx.getImageData(ix, iy, 1, 1).data[3] > 20;
+    }
+
+    function resetS2Runner(keepStrokes = true) {
+      s2.mode = 'DRAW';
+      s2.p.x = 140;
+      s2.p.y = s2.floorY;
+      s2.p.vy = 0;
+      s2.p.onGround = true;
+      if (!keepStrokes) {
+        s2.strokes = [];
+        s2.inkUsed = 0;
+        rebuildS2Collision();
+      }
+      syncUI();
+    }
+
+    function initStage2() {
+      state = 'S2';
+      s2.strokes = [];
+      s2.curStroke = null;
+      s2.inkUsed = 0;
+      globalPct = 99.38;
+      resetS2Runner(false);
+    }
+
+    function updateStage2(dt) {
+      if (s2.mode === 'DRAW') {
+        if (pointer.justDown && pointer.y < LH - 75) {
+          s2.curStroke = { pts: [{ x: pointer.x, y: pointer.y }] };
+          s2.strokes.push(s2.curStroke);
+        }
+        if (pointer.down && s2.curStroke && s2.inkUsed < s2.inkMax) {
+          const last = s2.curStroke.pts[s2.curStroke.pts.length - 1];
+          const dx = pointer.x - last.x;
+          const dy = pointer.y - last.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist >= 5 && pointer.y < LH - 75) {
+            s2.curStroke.pts.push({ x: pointer.x, y: pointer.y });
+            s2.inkUsed += dist;
+          }
+        }
+        if (pointer.justUp) {
+          s2.curStroke = null;
+          rebuildS2Collision();
+        }
+        if (justPressed.Space || justPressed.Enter) {
+          rebuildS2Collision();
+          s2.mode = 'RUN';
+          syncUI();
+        }
+        if (justPressed.KeyR) {
+          resetS2Runner(false);
+        }
+        return;
+      }
+
+      // RUN mode with real pixel collision
+      const p = s2.p;
+      const speed = 235;
+      p.x += speed * dt;
+      p.phase += dt * 13;
+
+      if ((justPressed.Space || justPressed.ArrowUp || justPressed.KeyW) && p.onGround) {
+        p.vy = -440;
+        p.onGround = false;
+        SFX.step();
+      }
+
+      p.vy += 1280 * dt;
+      const nextY = p.y + p.vy * dt;
+
+      // Step-up or ground check on drawn pixels
+      let landed = false;
+      if (p.vy >= 0) {
+        for (let dy = -16; dy <= Math.max(6, Math.ceil(nextY - p.y)); dy++) {
+          if (isSolidPixel(p.x, p.y + dy)) {
+            p.y = p.y + dy - 1;
+            p.vy = 0;
+            p.onGround = true;
+            landed = true;
+            break;
+          }
+        }
+      }
+      if (!landed) {
+        p.y = nextY;
+        p.onGround = false;
+      }
+
+      // Check drones collision
+      for (const dr of s2.drones) {
+        const dy = dr.cy + Math.sin(stateTime * dr.spd + dr.phase) * dr.amp;
+        if (Math.hypot(p.x - dr.x, (p.y - 24) - dy) < 25) {
+          failCount++;
+          SFX.hit();
+          resetS2Runner(true);
+          return;
+        }
+      }
+
+      // Fall into void
+      if (p.y > LH + 40) {
+        failCount++;
+        SFX.hit();
+        resetS2Runner(true);
+        return;
+      }
+
+      globalPct = 99.38 + clamp((p.x - 140) / (1130 - 140), 0, 1) * 0.07;
+      if (p.x >= 1130) {
+        startTrans('ROUTE_3D_TUNNEL', 2.35, initStage3, { fromStage: 2, toStage: 3 });
+      }
+    }
+
+    function drawStage2(c) {
+      drawObsidianGrid(c, 0.35);
+
+      const iw = 200, ix = LW / 2 - iw / 2, iy = 28;
+      c.fillStyle = C.TRACK; c.fillRect(ix, iy, iw, 10);
+      c.fillStyle = C.GREEN; c.fillRect(ix, iy, iw * clamp(1 - s2.inkUsed / s2.inkMax, 0, 1), 10);
+      c.strokeStyle = C.BORDER; c.lineWidth = 1.5; c.strokeRect(ix, iy, iw, 10);
+
+      // Left incoming continuous gauge bar (0 -> gapX1)
+      c.fillStyle = C.GREEN;
+      c.fillRect(0, s2.floorY, s2.gapX1, 64);
+
+      // Right outgoing continuous gauge bar (gapX2 -> LW)
+      const rightFill = clamp((s2.p.x - s2.gapX2) / (LW - s2.gapX2), 0, 1);
+      drawLiquidGauge(c, s2.gapX2, s2.floorY, LW - s2.gapX2, 64, rightFill, stateTime * 1.5, {
+        amp: 6,
+        border: null,
+        bg: C.TRACK
+      });
+
+      // Continuous rails on both sides of the broken gap
+      c.strokeStyle = C.BORDER; c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(0, s2.floorY); c.lineTo(s2.gapX1, s2.floorY);
+      c.moveTo(0, s2.floorY + 64); c.lineTo(s2.gapX1, s2.floorY + 64);
+      c.moveTo(s2.gapX2, s2.floorY); c.lineTo(LW, s2.floorY);
+      c.moveTo(s2.gapX2, s2.floorY + 64); c.lineTo(LW, s2.floorY + 64);
+      c.stroke();
+
+      c.save();
+      c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = C.GREEN; c.lineWidth = 22;
+      for (const st of s2.strokes) {
+        if (st.pts.length < 2) continue;
+        c.beginPath();
+        c.moveTo(st.pts[0].x, st.pts[0].y);
+        for (let i = 1; i < st.pts.length; i++) c.lineTo(st.pts[i].x, st.pts[i].y);
+        c.stroke();
+      }
+      c.restore();
+
+      // Player visibly hauls the emerald gauge tether behind them across the drawn bridge
+      if (s2.p.x > s2.gapX1 - 12) {
+        c.save();
+        c.strokeStyle = C.GREEN;
+        c.shadowColor = C.GREEN;
+        c.shadowBlur = 14;
+        c.lineWidth = 6;
+        c.beginPath();
+        c.moveTo(s2.gapX1, s2.floorY + 26);
+        c.quadraticCurveTo((s2.gapX1 + s2.p.x) * 0.5, Math.max(s2.floorY + 12, s2.p.y - 6), s2.p.x - 10, s2.p.y - 20);
+        c.stroke();
+        c.strokeStyle = C.MINT;
+        c.lineWidth = 2.2;
+        c.stroke();
+        c.restore();
+      }
+
+      for (const dr of s2.drones) {
+        const dy = dr.cy + Math.sin(stateTime * dr.spd + dr.phase) * dr.amp;
+        c.save(); c.translate(dr.x, dy); c.rotate(Math.PI / 4);
+        c.fillStyle = C.CORAL; c.fillRect(-13, -13, 26, 26);
+        c.strokeStyle = C.WHITE; c.lineWidth = 1.5; c.strokeRect(-13, -13, 26, 26);
+        c.restore();
+      }
+
+      drawPictogram(c, s2.p.x, s2.p.y, {
+        pose: s2.mode === 'RUN' ? (s2.p.onGround ? 'run' : 'jump') : 'idle',
+        phase: s2.p.phase
+      });
+
+      if (s2.mode === 'DRAW' && pointer.y < LH - 75) {
+        c.strokeStyle = C.MINT; c.lineWidth = 2;
+        c.beginPath(); c.arc(pointer.x, pointer.y, 11, 0, Math.PI * 2); c.stroke();
+      }
+    }
+
+    // =========================================================================
+    // STAGE 3 (99.50% -> 99.60%): 3D TUNNEL SLIDE (SURROUNDING GAUGE FILL)
+    // =========================================================================
+    const s3 = {
+      lanes: 16, radius: 350, depth: 1650, focal: 520,
+      prog: 0, dist: 0, elapsed: 0, speed: window.TUNNEL_CONFIG.cruiseSpeed,
+      angle: 0, angVel: 0, jumpH: 0, jumpV: 0,
+      invuln: 0, shakeT: 0, knockbackT: 0, boostFlash: 0,
+      obstacles: [], orbs: [], milestones: [], trail: [],
+      dragStartX: null, dragStartAngle: 0,
+      handBank: 0, handBankVel: 0, handLift: 0, handLiftVel: 0,
+      handRecoil: 0, handRecoilVel: 0, handReach: 0, handReachVel: 0,
+      bobPhase: 0, hauling: true, haulCycle: 0
+    };
+
+    /** Start an automatically advancing tunnel; every error has a fixed course position. */
+    function initStage3() {
+      const cfg = window.TUNNEL_CONFIG;
+      state = 'S3';
+      Object.assign(s3, {
+        prog: 0, dist: 0, elapsed: 0, speed: cfg.cruiseSpeed,
+        angle: 0, angVel: 0, jumpH: 0, jumpV: 0,
+        invuln: 0, shakeT: 0, knockbackT: 0, boostFlash: 0,
+        trail: [], milestones: [], dragStartX: null, dragStartAngle: 0,
+        handBank: 0, handBankVel: 0, handLift: 0, handLiftVel: 0,
+        handRecoil: 0, handRecoilVel: 0, handReach: 0, handReachVel: 0,
+        bobPhase: 0, hauling: true, haulCycle: 0
+      });
+      s3.obstacles = cfg.errors.map((error,id) => {
+        const courseZ = cfg.firstError + id * cfg.errorSpacing;
+        return { id, courseZ, z: cfg.playerZ + courseZ, baseAng: error.angle, ang: error.angle,
+          rotSpd: error.turn, span: error.span, low: error.low, label: error.label, resolved: false };
+      });
+      s3.orbs = cfg.orbs.map((orb,id) => ({ id, courseZ: orb.distance,
+        z: cfg.playerZ + orb.distance, ang: orb.angle, resolved: false }));
+      globalPct = 99.45;
+      syncUI();
+    }
+
+    /** Integrate a damped velocity analytically so sustained rotation has no FPS-dependent limit. */
+    function s3Motion(current, target, response, dt) {
+      const decay = Math.exp(-response * dt);
+      return { velocity: target + (current - target) * decay,
+        distance: target * dt + (current - target) * (1 - decay) / response };
+    }
+
+    /** Auto-run at a readable pace; turn continuously with keys or a held directional drag. */
+    function updateStage3(dt) {
+      if (state !== 'S3') return;
+      const cfg = window.TUNNEL_CONFIG;
+      s3.elapsed += dt;
+      s3.invuln = Math.max(0, s3.invuln - dt);
+      s3.shakeT = Math.max(0, s3.shakeT - dt);
+      s3.knockbackT = Math.max(0, s3.knockbackT - dt);
+      s3.boostFlash = Math.max(0, s3.boostFlash - dt);
+      let steer = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
+      if (pointer.justDown) { s3.dragStartX = pointer.x; s3.dragStartAngle = s3.angle; }
+      if (!steer && pointer.down && s3.dragStartX !== null) {
+        steer = clamp((pointer.x - s3.dragStartX) / cfg.dragDistance, -1, 1);
+      }
+      if (pointer.justUp) s3.dragStartX = null;
+      const turn = s3Motion(s3.angVel, steer * cfg.turnSpeed, cfg.turnResponse, dt);
+      s3.angVel = turn.velocity;
+      s3.angle += turn.distance; // Intentionally unbounded: multiple revolutions never hit a wall.
+
+      if (justPressed.Space && s3.jumpH <= 0.5) { s3.jumpV = cfg.jumpSpeed; SFX.step(); }
+      if (s3.jumpH > 0 || s3.jumpV > 0) {
+        s3.jumpH += s3.jumpV * dt; s3.jumpV -= cfg.gravity * dt;
+        if (s3.jumpH <= 0) { s3.jumpH = 0; s3.jumpV = 0; }
+      }
+
+      const previousDist = s3.dist;
+      const targetSpeed = s3.knockbackT > 0 ? cfg.hitSpeed
+        : cfg.cruiseSpeed + (s3.boostFlash > 0 ? cfg.boostSpeed : 0);
+      const forward = s3Motion(s3.speed, targetSpeed, cfg.speedResponse, dt);
+      s3.speed = forward.velocity;
+      s3.dist = Math.min(cfg.courseLength, s3.dist + forward.distance);
+      s3.prog = clamp(s3.dist / cfg.courseLength, 0, 1);
+      s3.hauling = true;
+      s3.haulCycle += dt * 7.5;
+
+      // One shared course coordinate prevents impact speed changes from bunching up later errors.
+      for (const ob of s3.obstacles) {
+        ob.z = cfg.playerZ + ob.courseZ - s3.dist;
+        ob.ang = ob.baseAng + s3.elapsed * ob.rotSpd;
+        const contact = previousDist <= ob.courseZ + cfg.hitWindow && s3.dist >= ob.courseZ - cfg.hitWindow;
+        if (!ob.resolved && contact) {
+          const distance = Math.abs(normAngle(ob.ang - s3.angle));
+          const jumped = s3.jumpH > (ob.low ? cfg.lowClearance : cfg.highClearance);
+          if (distance < ob.span * 0.5 + cfg.angularPadding) {
+            ob.resolved = true;
+            if (!jumped && s3.invuln <= 0) {
+              failCount++;s3.invuln = cfg.invulnerableSeconds;
+              s3.shakeT = cfg.hitShakeSeconds;s3.knockbackT = cfg.hitSlowSeconds;
+              s3.speed = cfg.hitSpeed;s3.handRecoilVel = 8.5;
+              SFX.hit();SFX.tone(72,0.20,'sine',0.12,42);
+            }
+          }
+        }
+        if (s3.dist > ob.courseZ + cfg.hitWindow) ob.resolved = true;
+      }
+      s3.obstacles = s3.obstacles.filter(ob => !ob.resolved);
+      for (const orb of s3.orbs) {
+        orb.z = cfg.playerZ + orb.courseZ - s3.dist;
+        if (previousDist <= orb.courseZ + cfg.hitWindow && s3.dist >= orb.courseZ - cfg.hitWindow
+          && Math.abs(normAngle(orb.ang - s3.angle)) < cfg.orbRadius) {
+          orb.resolved = true;s3.boostFlash = cfg.boostSeconds;SFX.lock();
+        }
+        if (s3.dist > orb.courseZ + cfg.hitWindow) orb.resolved = true;
+      }
+      s3.orbs = s3.orbs.filter(orb => !orb.resolved);
+      updateS3Hands(dt);
+      globalPct = 99.45 + s3.prog * 0.08;
+      if (s3.prog >= 0.998) {
+        globalPct = 99.53;
+        startTrans('ROUTE_3D', cfg.transitionSeconds, initStage4, { fromStage: 3, toStage: 4 });
+      }
+    }
+
+    /** Retain the existing first-person hand springs and automatic running motion. */
+    function updateS3Hands(dt) {
+      // Update spring-damped 1st-person hand physics (inertia & follow-through)
+      const stepSpring = (val, vel, target, stiffness, damping) => {
+        const acc = (target - val) * stiffness - vel * damping;
+        const nVel = vel + acc * dt;
+        return [val + nVel * dt, nVel];
+      };
+      [s3.handBank, s3.handBankVel] = stepSpring(s3.handBank, s3.handBankVel, clamp(s3.angVel * 0.24, -1.1, 1.1), 130, 14);
+      [s3.handLift, s3.handLiftVel] = stepSpring(s3.handLift, s3.handLiftVel, clamp(s3.jumpH / 95, 0, 1.15), 160, 15);
+      [s3.handRecoil, s3.handRecoilVel] = stepSpring(s3.handRecoil, s3.handRecoilVel, s3.knockbackT > 0 ? 1.85 : (s3.shakeT > 0 ? 1.0 : 0), 220, 13);
+      [s3.handReach, s3.handReachVel] = stepSpring(s3.handReach, s3.handReachVel, s3.knockbackT > 0 ? -0.9 : (s3.boostFlash > 0 ? 1.15 : (s3.hauling ? 0.55 : 0)), 140, 14);
+      s3.bobPhase += dt * (s3.knockbackT > 0 ? 1.5 : (s3.hauling ? (7.5 + (s3.speed / 540) * 3.5) : 2.2));
+
+    }
+
+    /** Corrupted data panels with broken pixels, scan lines and error codes on the tunnel wall. */
+    function drawS3DataError(c, ob, project, radius, focal, fade) {
+      const a0=ob.ang-ob.span/2,a1=ob.ang+ob.span/2;
+      const inner=radius*(ob.low?0.78:0.60),middle=(radius+inner)/2;
+      const sc=focal/ob.z,primary=ob.low?'#FF6B91':'#FF3B6D';
+      const center=project(ob.ang,middle,ob.z),segments=8;
+      const width=2*middle*Math.sin(ob.span/2)*sc,height=(radius-inner)*sc;
+      const path=()=>{
+        c.beginPath();
+        for(let i=0;i<=segments;i++){
+          const p=project(lerp(a0,a1,i/segments),radius,ob.z);
+          if(i===0)c.moveTo(p.x,p.y);else c.lineTo(p.x,p.y);
+        }
+        for(let i=segments;i>=0;i--){
+          const p=project(lerp(a0,a1,i/segments),inner,ob.z);c.lineTo(p.x,p.y);
+        }
+        c.closePath();
+      };
+      c.save();c.globalAlpha=fade;
+      // A dark glass face with shallow depth keeps hazards distinct from the green liquid.
+      for(const angle of [a0,a1]){
+        const p0=project(angle,radius,ob.z),p1=project(angle,inner,ob.z);
+        const p2=project(angle,inner,ob.z+62),p3=project(angle,radius,ob.z+62);
+        c.beginPath();c.moveTo(p0.x,p0.y);c.lineTo(p1.x,p1.y);c.lineTo(p2.x,p2.y);c.lineTo(p3.x,p3.y);c.closePath();
+        c.fillStyle='#2A0C22';c.fill();c.strokeStyle='rgba(255,90,145,0.45)';c.lineWidth=1;c.stroke();
+      }
+      path();c.fillStyle='#150914';c.fill();
+      c.shadowColor=primary;c.shadowBlur=clamp(9*sc,3,13);
+      c.strokeStyle=primary;c.lineWidth=clamp(2*sc,1.2,3);c.stroke();c.shadowBlur=0;
+
+      c.save();path();c.clip();
+      const reach=(width+height)*0.8;
+      c.fillStyle='rgba(255,70,130,0.12)';
+      for(let y=center.y-reach;y<center.y+reach;y+=Math.max(6,8*sc)){
+        c.fillRect(center.x-reach,y,reach*2,Math.max(1,sc));
+      }
+      // Local strip displacement reads as broken data without flashing the whole screen.
+      for(let i=0;i<3;i++){
+        const wave=Math.sin(stateTime*6+ob.id*1.7+i*2.4);
+        c.fillStyle=i===1?'rgba(105,240,210,0.20)':'rgba(255,48,115,0.30)';
+        c.fillRect(center.x-width*(0.45+i*0.06)+wave*4*sc,
+          center.y+height*(i-1)*0.29,width*(0.55+i*0.13),Math.max(2,4*sc));
+      }
+      c.restore();
+
+      // Small chromatic edge echoes and detached squares replace construction stripes.
+      c.save();c.translate(Math.sin(stateTime*7+ob.id)*Math.min(2.5,sc*2),0);
+      path();c.strokeStyle='rgba(130,255,226,0.32)';c.lineWidth=1;c.stroke();c.restore();
+      for(let i=0;i<6;i++){
+        const side=i%2?-1:1;
+        const p=project(ob.ang+side*ob.span*(0.58+(i%3)*0.075),
+          middle+(i%3-1)*(radius-inner)*0.28,ob.z+12);
+        c.fillStyle=i%3===0?'#9BFFE0':primary;
+        c.fillRect(p.x,p.y,clamp((3+i%2*2)*sc,2,9),clamp(3*sc,1.5,6));
+      }
+
+      if(width>34&&height>20){
+        let angle=normAngle(ob.ang-s3.angle+Math.PI);
+        if(angle>Math.PI/2)angle-=Math.PI;
+        if(angle< -Math.PI/2)angle+=Math.PI;
+        c.save();c.translate(center.x,center.y);c.rotate(angle);
+        const font=clamp(12*sc,8,17),icon=width>110&&height>65;
+        if(icon){
+          const x=-Math.min(width*0.33,70),r=clamp(9*sc,6,14);
+          c.strokeStyle=primary;c.lineWidth=2;
+          c.strokeRect(x-r,-r-3,r*2,r*2);
+          c.beginPath();c.moveTo(x-r*0.45,-r*0.45-3);c.lineTo(x+r*0.45,r*0.45-3);
+          c.moveTo(x+r*0.45,-r*0.45-3);c.lineTo(x-r*0.45,r*0.45-3);c.stroke();
+        }
+        c.fillStyle='#FFE2EF';c.font=`800 ${font}px ui-monospace, Consolas, monospace`;c.textAlign='center';
+        c.fillText(ob.label||'ERR_404',icon?font*0.55:0,-1);
+        if(width>65&&height>42){
+          c.fillStyle='#F27B9F';c.font=`700 ${Math.max(5,font*0.53)}px ui-monospace, Consolas, monospace`;
+          c.fillText('SYSTEM // FAULT',icon?font*0.55:0,font*0.85);
+        }
+        c.restore();
+      }
+      c.restore();
+    }
+
+    function drawStage3(c) {
+      c.fillStyle = C.BLACK;
+      c.fillRect(0, 0, LW, LH);
+
+      const kbRatio = clamp(s3.knockbackT / window.TUNNEL_CONFIG.hitSlowSeconds, 0, 1);
+      const shakeMag = s3.shakeT > 0 ? lerp(10, 26, kbRatio) : 0;
+      const ox = s3.shakeT > 0 ? (Math.random() - 0.5) * shakeMag : 0;
+      const oy = s3.shakeT > 0 ? (Math.random() - 0.5) * (shakeMag * 0.85) : 0;
+
+      c.save();
+      c.translate(ox, oy);
+
+      const cx = LW / 2;
+      const cy = LH / 2;
+      const R = s3.radius;
+      // Dynamic FOV punch-out when knocked backward for visceral depth recoil
+      const focal = s3.focal - easeOutCubic(kbRatio) * 115;
+      const fillFrontierZ = lerp(180, s3.depth * 0.90, s3.prog);
+
+      function projPt(worldAng, rad, z) {
+        const relAng = worldAng - s3.angle + Math.PI / 2;
+        const sc = focal / Math.max(30, z);
+        return {
+          x: cx + Math.cos(relAng) * rad * sc,
+          y: cy + Math.sin(relAng) * rad * sc,
+          sc
+        };
+      }
+
+      // 1) Smooth organic tunnel cylinder + flowing emerald liquid water surface (zero boxy grids or radial clutter!)
+      const maxOuterR = Math.hypot(LW, LH) * 0.72;
+      const bgGrad = c.createRadialGradient(cx, cy, 40, cx, cy, maxOuterR);
+      bgGrad.addColorStop(0, '#020504');
+      bgGrad.addColorStop(0.45, '#05110B');
+      bgGrad.addColorStop(1, '#081B11');
+      c.fillStyle = bgGrad;
+      c.fillRect(0, 0, LW, LH);
+
+      // Animated wavy 360° liquid frontier radius function (water sloshing forward down the cylinder)
+      const waveSegs = 64;
+      function liquidFrontierR(idx, layerShift = 0) {
+        const ang = (idx / waveSegs) * Math.PI * 2;
+        const worldAng = ang + s3.angle - Math.PI / 2;
+        const slosh = Math.sin(worldAng * 3 + stateTime * 4.4 + layerShift) * 34
+                    + Math.cos(worldAng * 5 - stateTime * 3.1 + layerShift * 1.4) * 18
+                    + Math.sin(worldAng * 2 - stateTime * 2.2) * 20;
+        const z = Math.max(62, fillFrontierZ + slosh + layerShift * 42);
+        return R * (focal / z);
+      }
+
+      // Secondary translucent water wave layer (deeper under-crest for liquid depth)
+      c.save();
+      c.beginPath();
+      c.rect(-20, -20, LW + 40, LH + 40);
+      for (let i = waveSegs; i >= 0; i--) {
+        const ang = (i / waveSegs) * Math.PI * 2;
+        const rr = liquidFrontierR(i, 1.35);
+        const px = cx + Math.cos(ang) * rr;
+        const py = cy + Math.sin(ang) * rr;
+        if (i === waveSegs) c.moveTo(px, py);
+        else c.lineTo(px, py);
+      }
+      c.closePath();
+      const backWaterGrad = c.createRadialGradient(cx, cy, R * (focal / fillFrontierZ) * 0.85, cx, cy, maxOuterR);
+      backWaterGrad.addColorStop(0, 'rgba(0, 210, 108, 0.52)');
+      backWaterGrad.addColorStop(0.55, 'rgba(0, 170, 88, 0.42)');
+      backWaterGrad.addColorStop(1, 'rgba(0, 115, 60, 0.55)');
+      c.fillStyle = backWaterGrad;
+      c.fill('evenodd');
+      c.restore();
+
+      // Primary glowing emerald liquid volume wrapping smoothly around the entire periphery
+      c.save();
+      c.beginPath();
+      c.rect(-20, -20, LW + 40, LH + 40);
+      for (let i = waveSegs; i >= 0; i--) {
+        const ang = (i / waveSegs) * Math.PI * 2;
+        const rr = liquidFrontierR(i, 0);
+        const px = cx + Math.cos(ang) * rr;
+        const py = cy + Math.sin(ang) * rr;
+        if (i === waveSegs) c.moveTo(px, py);
+        else c.lineTo(px, py);
+      }
+      c.closePath();
+      const boostGlow = s3.boostFlash > 0 ? 0.14 : 0;
+      const waterGrad = c.createRadialGradient(cx, cy, R * (focal / fillFrontierZ) * 0.9, cx, cy, maxOuterR);
+      waterGrad.addColorStop(0, `rgba(105, 240, 174, ${(0.88 + boostGlow).toFixed(3)})`);
+      waterGrad.addColorStop(0.22, `rgba(0, 230, 118, ${(0.80 + boostGlow).toFixed(3)})`);
+      waterGrad.addColorStop(0.65, 'rgba(0, 178, 92, 0.72)');
+      waterGrad.addColorStop(1, 'rgba(0, 95, 48, 0.85)');
+      c.fillStyle = waterGrad;
+      c.fill('evenodd');
+
+      // Flowing water caustic ripples rushing past along the liquid walls (reverses cleanly on knockback!)
+      c.clip('evenodd');
+      const rippleCount = 7;
+      for (let rIdx = 0; rIdx < rippleCount; rIdx++) {
+        const cyc = ((((s3.dist * 0.0022) + rIdx / rippleCount) % 1) + 1) % 1;
+        const rz = lerp(fillFrontierZ, 68, cyc);
+        const rr = R * (focal / rz);
+        c.strokeStyle = `rgba(210, 255, 232, ${(Math.sin(cyc * Math.PI) * 0.24).toFixed(3)})`;
+        c.lineWidth = lerp(2, 10, cyc);
+        c.beginPath();
+        for (let i = 0; i <= waveSegs; i++) {
+          const ang = (i / waveSegs) * Math.PI * 2;
+          const wob = Math.sin(ang * 4 + stateTime * 5 + rIdx) * (8 + cyc * 14);
+          const px = cx + Math.cos(ang) * (rr + wob);
+          const py = cy + Math.sin(ang) * (rr + wob);
+          if (i === 0) c.moveTo(px, py);
+          else c.lineTo(px, py);
+        }
+        c.closePath();
+        c.stroke();
+      }
+      c.restore();
+
+      // 1.5) Ultra-clean minimalist radiant circular light portal at the far end (zero cluttered rings/chevrons)
+      const exitZ = lerp(2250, 145, Math.pow(s3.prog, 1.35));
+      const exitSc = focal / Math.max(80, exitZ);
+      const exitR = R * exitSc * 0.92;
+      const exitGlow = lerp(0.52, 1.0, s3.prog);
+
+      c.save();
+      // Soft atmospheric emerald-to-white glow bloom
+      const radGrad = c.createRadialGradient(cx, cy, exitR * 0.15, cx, cy, exitR * 2.4);
+      radGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.98 * exitGlow).toFixed(3)})`);
+      radGrad.addColorStop(0.28, `rgba(185, 255, 222, ${(0.72 * exitGlow).toFixed(3)})`);
+      radGrad.addColorStop(0.62, `rgba(0, 230, 118, ${(0.28 * exitGlow).toFixed(3)})`);
+      radGrad.addColorStop(1, 'rgba(0, 230, 118, 0)');
+      c.fillStyle = radGrad;
+      c.beginPath();
+      c.arc(cx, cy, exitR * 2.4, 0, Math.PI * 2);
+      c.fill();
+
+      // Pure luminous white circular aperture
+      c.fillStyle = `rgba(248, 255, 252, ${(0.88 + s3.prog * 0.12).toFixed(3)})`;
+      c.beginPath();
+      c.arc(cx, cy, exitR * 0.62, 0, Math.PI * 2);
+      c.fill();
+
+      // Single sleek breathing halo ring around the light
+      const haloPulse = 1 + Math.sin(stateTime * 3.5) * 0.04;
+      c.strokeStyle = `rgba(185, 255, 222, ${(0.45 * exitGlow).toFixed(3)})`;
+      c.lineWidth = clamp(exitR * 0.04, 1.5, 4);
+      c.beginPath();
+      c.arc(cx, cy, exitR * 0.86 * haloPulse, 0, Math.PI * 2);
+      c.stroke();
+      c.restore();
+
+      // 2) Bright glowing sloshing liquid meniscus crest (replaces rigid flat ring)
+      c.save();
+      c.beginPath();
+      for (let i = 0; i <= waveSegs; i++) {
+        const ang = (i / waveSegs) * Math.PI * 2;
+        const rr = liquidFrontierR(i, 0);
+        const px = cx + Math.cos(ang) * rr;
+        const py = cy + Math.sin(ang) * rr;
+        if (i === 0) c.moveTo(px, py);
+        else c.lineTo(px, py);
+      }
+      c.closePath();
+      c.strokeStyle = C.GREEN;
+      c.lineWidth = 10;
+      c.shadowColor = C.GREEN;
+      c.shadowBlur = 24;
+      c.stroke();
+
+      c.strokeStyle = '#E8FFF2';
+      c.lineWidth = 3.5;
+      c.stroke();
+      c.restore();
+
+      // 4) Draw 3D obstacles and boost orbs sorted back-to-front by z
+      const items = [
+        ...s3.obstacles.map((ob) => ({ kind: 'ob', z: ob.z, data: ob })),
+        ...s3.orbs.map((orb) => ({ kind: 'orb', z: orb.z, data: orb }))
+      ];
+      items.sort((a, b) => b.z - a.z);
+
+      for (const it of items) {
+        if (it.kind === 'ob') {
+          const ob = it.data;
+          if (ob.z < 45 || ob.z > s3.depth) continue;
+          const depthFade = clamp(1.15 - ob.z / s3.depth, 0.22, 1);
+          drawS3DataError(c, ob, projPt, R, focal, depthFade);
+        } else {
+          // Glowing emerald boost orb
+          const orb = it.data;
+          if (orb.z < 45 || orb.z > s3.depth) continue;
+          const p = projPt(orb.ang, R * 0.82, orb.z);
+          const rad = clamp(18 * p.sc, 4, 28);
+          c.save();
+          c.shadowColor = C.GREEN;
+          c.shadowBlur = 18;
+          c.fillStyle = C.GREEN;
+          c.beginPath();
+          c.arc(p.x, p.y, rad, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = C.WHITE;
+          c.beginPath();
+          c.arc(p.x, p.y, rad * 0.48, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
+        }
+      }
+
+      // High-craft dynamic 1st-person kinetic gloved hands with 3D shading, glowing cuffs & motion afterimages
+      const hitFlash = s3.invuln > 0 && Math.floor(stateTime * 16) % 2 === 0;
+      const bank = s3.handBank;
+      const lift = s3.handLift;
+      const recoil = s3.handRecoil * 70;
+      const reach = s3.handReach * 60;
+
+      function renderHandGeometry(side, spread, isGhost = false) {
+        // Forearm with sculpted 3D gradient & kinetic tech-sleeve seam
+        const armGrad = c.createLinearGradient(-44, 0, 50, 0);
+        if (isGhost) {
+          armGrad.addColorStop(0, 'rgba(0, 230, 118, 0.25)');
+          armGrad.addColorStop(1, 'rgba(0, 230, 118, 0.0)');
+        } else {
+          armGrad.addColorStop(0, hitFlash ? '#6B1826' : '#19452E');
+          armGrad.addColorStop(0.35, hitFlash ? '#360B13' : '#0B2015');
+          armGrad.addColorStop(0.78, '#040B07');
+          armGrad.addColorStop(1, '#020403');
+        }
+
+        c.fillStyle = armGrad;
+        c.beginPath();
+        c.moveTo(-54, 210);
+        c.bezierCurveTo(-46, 118, -38, 34, -28, -26);
+        c.quadraticCurveTo(0, -36, 28, -24);
+        c.bezierCurveTo(40, 32, 52, 116, 64, 210);
+        c.closePath();
+        c.fill();
+
+        if (!isGhost) {
+          c.strokeStyle = hitFlash ? C.RED : 'rgba(180, 255, 220, 0.78)';
+          c.lineWidth = 2.6;
+          c.stroke();
+
+          // Glowing dual-stripe kinetic wrist cuff
+          c.save();
+          c.shadowColor = hitFlash ? C.RED : C.GREEN;
+          c.shadowBlur = 16;
+          c.strokeStyle = hitFlash ? C.RED : C.GREEN;
+          c.lineWidth = 5.5;
+          c.beginPath();
+          c.moveTo(-29, -18);
+          c.quadraticCurveTo(0, -27, 29, -16);
+          c.stroke();
+          c.strokeStyle = C.WHITE;
+          c.lineWidth = 1.6;
+          c.beginPath();
+          c.moveTo(-26, -24);
+          c.quadraticCurveTo(0, -32, 26, -22);
+          c.stroke();
+          c.restore();
+
+          // Forearm kinetic energy vein highlight
+          c.strokeStyle = hitFlash ? 'rgba(255,80,100,0.45)' : 'rgba(0, 230, 118, 0.35)';
+          c.lineWidth = 2.2;
+          c.beginPath();
+          c.moveTo(-8, 160);
+          c.quadraticCurveTo(-6, 70, -4, -14);
+          c.stroke();
+        }
+
+        // Dynamic palm & articulated splayed fingers in 3/4 perspective
+        const handGrad = c.createLinearGradient(-40, -140, 38, 0);
+        if (isGhost) {
+          handGrad.addColorStop(0, 'rgba(105, 240, 174, 0.32)');
+          handGrad.addColorStop(1, 'rgba(0, 230, 118, 0.05)');
+        } else {
+          handGrad.addColorStop(0, hitFlash ? '#FF6B81' : '#266343');
+          handGrad.addColorStop(0.45, hitFlash ? '#7D1928' : '#0E2B1C');
+          handGrad.addColorStop(1, '#040D08');
+        }
+
+        c.fillStyle = handGrad;
+        c.lineJoin = 'round';
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(-27, -24);
+        // Dynamic angled thumb
+        c.bezierCurveTo(-38, -44, -52 - spread * 0.5, -64, -58 - spread * 0.7, -86);
+        c.quadraticCurveTo(-60 - spread * 0.7, -100, -46 - spread * 0.5, -96);
+        c.quadraticCurveTo(-35, -86, -28, -70);
+        // Index finger reaching forward
+        c.bezierCurveTo(-31, -98, -34 - spread * 0.4, -142, -28 - spread * 0.4, -166);
+        c.quadraticCurveTo(-20 - spread * 0.4, -176, -13 - spread * 0.25, -162);
+        c.lineTo(-10, -118);
+        // Middle finger (longest, kinetic thrust)
+        c.bezierCurveTo(-9, -148, -7 - spread * 0.1, -176, 0 - spread * 0.1, -184);
+        c.quadraticCurveTo(8 - spread * 0.1, -184, 9, -168);
+        c.lineTo(8, -118);
+        // Ring finger
+        c.bezierCurveTo(12, -142, 16 + spread * 0.25, -164, 23 + spread * 0.25, -168);
+        c.quadraticCurveTo(31 + spread * 0.25, -162, 28 + spread * 0.18, -140);
+        c.lineTo(23, -106);
+        // Pinky finger
+        c.bezierCurveTo(28, -124, 34 + spread * 0.45, -138, 41 + spread * 0.45, -138);
+        c.quadraticCurveTo(47 + spread * 0.45, -130, 42 + spread * 0.35, -110);
+        // Outer palm contour back to wrist
+        c.bezierCurveTo(42, -74, 36, -44, 27, -24);
+        c.closePath();
+        c.fill();
+
+        if (!isGhost) {
+          c.strokeStyle = hitFlash ? '#FFD0D7' : 'rgba(235, 255, 244, 0.94)';
+          c.lineWidth = 2.4;
+          c.stroke();
+
+          // Knuckle ridge & back-of-hand glowing kinetic armor plate
+          c.fillStyle = hitFlash ? 'rgba(255, 90, 110, 0.4)' : 'rgba(0, 230, 118, 0.28)';
+          c.beginPath();
+          c.moveTo(-18, -82);
+          c.quadraticCurveTo(2, -94, 22, -78);
+          c.lineTo(16, -54);
+          c.quadraticCurveTo(0, -62, -14, -54);
+          c.closePath();
+          c.fill();
+
+          // Crisp specular knuckle & fingertip accents
+          c.strokeStyle = hitFlash ? C.RED : C.MINT;
+          c.lineWidth = 2;
+          c.beginPath();
+          c.moveTo(-22, -108); c.quadraticCurveTo(0, -116, 22, -102);
+          c.stroke();
+        }
+      }
+
+      function drawFirstPersonHand(side) {
+        // side: -1 = left hand, +1 = right hand
+        const phase = s3.bobPhase + (side === -1 ? 0 : Math.PI * 0.85);
+        const haulPull = s3.hauling ? Math.sin(s3.haulCycle + (side === -1 ? 0 : Math.PI)) * 34 : 0;
+        const bobY = Math.sin(phase) * (s3.hauling ? 14 : 4) + haulPull;
+        const bobX = Math.cos(phase) * 9 * side;
+
+        const baseX = cx + side * (295 + lift * 26) + bank * 100 + bobX - side * (reach * 0.65);
+        const baseY = LH + 54 + bobY - lift * 102 - reach * 1.1 + recoil + side * bank * 44;
+        const armRot = side * (-0.34 - lift * 0.16) + bank * 0.36 + (s3.hauling ? Math.cos(s3.haulCycle + (side === -1 ? 0 : Math.PI)) * 0.09 : 0);
+        const sc = 1.05 + reach * 0.0022 + lift * 0.08;
+        const spread = lift * 12 + reach * 0.2 + Math.abs(bank) * 6;
+
+        // Taut glowing emerald haul-cable anchored from the sloshing liquid wavefront directly into this hand!
+        const anchorAng = side === -1 ? Math.PI * 0.72 : Math.PI * 0.28;
+        const anchorR = liquidFrontierR(Math.round((anchorAng / (Math.PI * 2)) * waveSegs) % waveSegs, 0);
+        const ax = cx + Math.cos(anchorAng) * anchorR;
+        const ay = cy + Math.sin(anchorAng) * anchorR;
+        const gripX = baseX - side * 12;
+        const gripY = baseY - 120;
+        const slack = kbRatio * 68;
+        c.save();
+        c.strokeStyle = kbRatio > 0.05 ? C.RED : (s3.hauling ? C.GREEN : 'rgba(0, 230, 118, 0.45)');
+        c.shadowColor = kbRatio > 0.05 ? C.RED : C.GREEN;
+        c.shadowBlur = kbRatio > 0.05 ? 18 : (s3.hauling ? 16 : 6);
+        c.lineWidth = s3.hauling && kbRatio <= 0.05 ? 5 : 3;
+        c.beginPath();
+        c.moveTo(ax, ay);
+        if (slack > 1) {
+          c.quadraticCurveTo((ax + gripX) * 0.5 + side * slack * 0.5, (ay + gripY) * 0.5 + slack, gripX, gripY);
+        } else {
+          c.lineTo(gripX, gripY);
+        }
+        c.stroke();
+        c.strokeStyle = kbRatio > 0.05 ? '#FFD6DC' : C.WHITE;
+        c.lineWidth = 1.5;
+        c.stroke();
+        c.restore();
+
+        // Dynamic kinetic motion-blur ghost trail when banking hard, jumping, or boosting
+        const motionEnergy = Math.abs(bank) + lift * 0.7 + (s3.boostFlash > 0 ? 1 : 0);
+        if (motionEnergy > 0.28) {
+          c.save();
+          c.translate(baseX - bank * 28, baseY + 18);
+          c.rotate(armRot - bank * 0.12);
+          c.scale(side * sc, sc);
+          c.globalAlpha = clamp(motionEnergy * 0.24, 0, 0.35);
+          renderHandGeometry(side, spread, true);
+          c.restore();
+        }
+
+        // Main foreground hand
+        c.save();
+        c.translate(baseX, baseY);
+        c.rotate(armRot);
+        c.scale(side * sc, sc);
+        c.shadowColor = hitFlash ? C.RED : C.GREEN;
+        c.shadowBlur = hitFlash ? 16 : 20;
+        renderHandGeometry(side, spread, false);
+        c.restore();
+      }
+
+      drawFirstPersonHand(-1);
+      drawFirstPersonHand(1);
+
+      // Visceral backward knockback shockwave ring, reverse speed lines & crimson impact vignette
+      if (kbRatio > 0.01) {
+        c.save();
+        // Expanding red-white shockwave ring from the collision point
+        const ringProg = 1 - kbRatio;
+        const shockR = lerp(80, LW * 0.62, easeOutCubic(ringProg));
+        c.strokeStyle = `rgba(255, 59, 92, ${(kbRatio * 0.85).toFixed(3)})`;
+        c.lineWidth = lerp(14, 2, ringProg);
+        c.beginPath();
+        c.arc(cx, cy, shockR, 0, Math.PI * 2);
+        c.stroke();
+
+        // Reverse impact streaks rushing away toward center
+        const streakCnt = 20;
+        for (let i = 0; i < streakCnt; i++) {
+          const ang = (i / streakCnt) * Math.PI * 2 + 0.15;
+          const rOuter = lerp(LW * 0.62, 180, ringProg);
+          const rInner = Math.max(40, rOuter - 110 * kbRatio);
+          c.strokeStyle = i % 2 === 0
+            ? `rgba(255, 59, 92, ${(kbRatio * 0.65).toFixed(3)})`
+            : `rgba(255, 255, 255, ${(kbRatio * 0.45).toFixed(3)})`;
+          c.lineWidth = 2.4;
+          c.beginPath();
+          c.moveTo(cx + Math.cos(ang) * rOuter, cy + Math.sin(ang) * rOuter);
+          c.lineTo(cx + Math.cos(ang) * rInner, cy + Math.sin(ang) * rInner);
+          c.stroke();
+        }
+
+        // Edge crimson vignette flash
+        const vig = c.createRadialGradient(cx, cy, LH * 0.25, cx, cy, LW * 0.68);
+        vig.addColorStop(0, 'rgba(255, 23, 68, 0)');
+        vig.addColorStop(1, `rgba(255, 23, 68, ${(kbRatio * 0.52).toFixed(3)})`);
+        c.fillStyle = vig;
+        c.fillRect(-20, -20, LW + 40, LH + 40);
+        c.restore();
+      }
+
+      // Final white-emerald light bloom as the player nears 99.60% exit
+      if (s3.prog > 0.84) {
+        const bloom = easeInOutCubic((s3.prog - 0.84) / 0.16);
+        c.fillStyle = `rgba(225, 255, 240, ${(bloom * 0.85).toFixed(3)})`;
+        c.fillRect(-20, -20, LW + 40, LH + 40);
+      }
+
+      c.restore();
+    }
+
+    // =========================================================================
+    // STAGE 4 (99.53% -> 99.60%): NEW! LIQUID GAUGE SEESAW BALANCE
+    // =========================================================================
+    const s4Bal = {
+      angle: 0,
+      angVel: 0,
+      liquid: 0.08,
+      flowBias: 0,
+      pourT: 0,
+      shakeT: 0,
+      pulling: false,
+      sparks: [],
+      sweats: [],
+      drops: []
+    };
+
+    function initStage4() {
+      state = 'S4';
+      s4Bal.angle = 0;
+      s4Bal.angVel = 0;
+      s4Bal.liquid = 0.08;
+      s4Bal.flowBias = 0;
+      s4Bal.pourT = 0;
+      s4Bal.shakeT = 0;
+      s4Bal.pulling = false;
+      s4Bal.sparks = [];
+      s4Bal.sweats = [];
+      s4Bal.drops = [];
+      globalPct = 99.53;
+      syncUI();
+    }
+
+    function updateStage4(dt) {
+      if (s4Bal.shakeT > 0) s4Bal.shakeT = Math.max(0, s4Bal.shakeT - dt);
+      s4Bal.pourT += dt;
+
+      // Keyboard or pointer horizontal steering to balance the seesaw
+      let steer = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
+      if (pointer.down) {
+        steer = clamp((pointer.x - LW / 2) / 260, -1, 1);
+      }
+
+      // Player MUST actively hold SPACE / ↑ / W to haul the gauge bar across the seesaw (never auto-fills!)
+      s4Bal.pulling = !!(keys.Space || keys.ArrowUp || keys.KeyW);
+
+      // Weight of the pulled gauge & slight wave shift destabilize the seesaw
+      const streamWave = Math.sin(s4Bal.pourT * 1.95) * 0.58 + (s4Bal.liquid - 0.5) * 0.42;
+      s4Bal.flowBias = streamWave;
+
+      const gravityTorque = s4Bal.angle * 2.05;
+      const pullTorque = streamWave * 0.52 + (s4Bal.pulling ? 0.16 : 0);
+      const playerTorque = steer * 2.55;
+      s4Bal.angVel += (gravityTorque + pullTorque + playerTorque) * dt;
+      s4Bal.angVel *= Math.pow(0.22, dt);
+      s4Bal.angle += s4Bal.angVel * dt;
+
+      // Sparks & sweat while pulling on the seesaw
+      if (s4Bal.pulling && Math.random() < 0.5) {
+        s4Bal.sparks.push({ x: -350 + s4Bal.liquid * 700, y: -37, vx: -90 - Math.random() * 110, vy: -40 - Math.random() * 80, life: 0.35 });
+      }
+      if (s4Bal.pulling && Math.random() < 0.16) {
+        s4Bal.sweats.push({ x: -350 + s4Bal.liquid * 700 + 46, y: -64, vx: 25 + Math.random() * 35, vy: -45 - Math.random() * 35, life: 0.42 });
+      }
+      for (let i = s4Bal.sparks.length - 1; i >= 0; i--) {
+        const sp = s4Bal.sparks[i]; sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.life -= dt;
+        if (sp.life <= 0) s4Bal.sparks.splice(i, 1);
+      }
+      for (let i = s4Bal.sweats.length - 1; i >= 0; i--) {
+        const sw = s4Bal.sweats[i]; sw.x += sw.vx * dt; sw.y += sw.vy * dt; sw.vy += 170 * dt; sw.life -= dt;
+        if (sw.life <= 0) s4Bal.sweats.splice(i, 1);
+      }
+
+      // Spill check if tilted past danger limit
+      const maxTilt = 0.38;
+      if (Math.abs(s4Bal.angle) > maxTilt) {
+        failCount++;
+        SFX.hit();
+        s4Bal.shakeT = 0.22;
+        s4Bal.angle = Math.sign(s4Bal.angle) * 0.14;
+        s4Bal.angVel = -Math.sign(s4Bal.angle) * 0.5;
+        s4Bal.liquid = Math.max(0.05, s4Bal.liquid - 0.20);
+      } else if (s4Bal.pulling) {
+        // Only fills when the player is actively pulling the gauge!
+        const stability = clamp(1 - Math.abs(s4Bal.angle) / maxTilt, 0.35, 1);
+        s4Bal.liquid = clamp(s4Bal.liquid + dt * (0.145 * stability), 0, 1);
+      }
+
+      globalPct = 99.53 + s4Bal.liquid * 0.07;
+      if (s4Bal.liquid >= 0.998) {
+        globalPct = 99.60;
+        SFX.lock();
+        startTrans('ROUTE_3D', 1.85, initStage5, { fromStage: 4, toStage: 5 });
+      }
+    }
+
+    function drawStage4(c) {
+      drawObsidianGrid(c, 0.3);
+      const ox = s4Bal.shakeT > 0 ? (Math.random() - 0.5) * 12 : 0;
+      const oy = s4Bal.shakeT > 0 ? (Math.random() - 0.5) * 10 : 0;
+
+      c.save();
+      c.translate(ox, oy);
+
+      const cx = LW / 2;
+      const cy = LH / 2 + 40;
+      const bw = 700, bh = 74;
+      const gap = 34;
+      const leftFixedEnd = cx - bw / 2 - gap;
+      const rightFixedStart = cx + bw / 2 + gap;
+
+      // Left unbroken incoming gauge bar (0 -> leftFixedEnd), fully filled emerald
+      drawLiquidGauge(c, 0, cy - bh / 2, leftFixedEnd, bh, 1.0, stateTime * 1.4, {
+        amp: 0,
+        border: null,
+        bg: C.TRACK
+      });
+
+      // Right unbroken outgoing gauge bar (rightFixedStart -> LW), only surges once player pulls past 96%
+      const rightSurge = clamp((s4Bal.liquid - 0.96) / 0.04, 0, 1);
+      drawLiquidGauge(c, rightFixedStart, cy - bh / 2, LW - rightFixedStart, bh, rightSurge, stateTime * 2.2, {
+        amp: 8,
+        border: null,
+        bg: C.TRACK
+      });
+
+      // Continuous top & bottom rails for both fixed side tracks
+      c.strokeStyle = C.BORDER;
+      c.lineWidth = 2.5;
+      c.beginPath();
+      c.moveTo(0, cy - bh / 2); c.lineTo(leftFixedEnd, cy - bh / 2);
+      c.moveTo(0, cy + bh / 2); c.lineTo(leftFixedEnd, cy + bh / 2);
+      c.moveTo(rightFixedStart, cy - bh / 2); c.lineTo(LW, cy - bh / 2);
+      c.moveTo(rightFixedStart, cy + bh / 2); c.lineTo(LW, cy + bh / 2);
+      c.stroke();
+
+      // Flexible articulated coupling joints connecting both fixed gauge bars to the tilting seesaw ends
+      const cosA = Math.cos(s4Bal.angle);
+      const sinA = Math.sin(s4Bal.angle);
+      const lTopX = cx - (bw / 2) * cosA + (bh / 2) * sinA;
+      const lTopY = cy - (bw / 2) * sinA - (bh / 2) * cosA;
+      const lBotX = cx - (bw / 2) * cosA - (bh / 2) * sinA;
+      const lBotY = cy - (bw / 2) * sinA + (bh / 2) * cosA;
+
+      const rTopX = cx + (bw / 2) * cosA + (bh / 2) * sinA;
+      const rTopY = cy + (bw / 2) * sinA - (bh / 2) * cosA;
+      const rBotX = cx + (bw / 2) * cosA - (bh / 2) * sinA;
+      const rBotY = cy + (bw / 2) * sinA + (bh / 2) * cosA;
+
+      // Left glowing flexible liquid hose (always pressurized green)
+      c.fillStyle = 'rgba(0, 230, 118, 0.72)';
+      c.beginPath();
+      c.moveTo(leftFixedEnd, cy - bh / 2 + 5);
+      c.lineTo(lTopX, lTopY + 5);
+      c.lineTo(lBotX, lBotY - 5);
+      c.lineTo(leftFixedEnd, cy + bh / 2 - 5);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = C.MINT;
+      c.lineWidth = 2;
+      c.stroke();
+
+      // Right flexible conduit sleeve (empty dark track until liquid surges through)
+      c.fillStyle = rightSurge > 0.05 ? 'rgba(0, 230, 118, 0.65)' : 'rgba(11, 23, 16, 0.9)';
+      c.beginPath();
+      c.moveTo(rTopX, rTopY + 5);
+      c.lineTo(rightFixedStart, cy - bh / 2 + 5);
+      c.lineTo(rightFixedStart, cy + bh / 2 - 5);
+      c.lineTo(rBotX, rBotY - 5);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = rightSurge > 0.05 ? C.MINT : C.BORDER;
+      c.lineWidth = 2;
+      c.stroke();
+
+      // Center fulcrum pivot triangle
+      c.fillStyle = '#0D2116';
+      c.strokeStyle = C.GREEN;
+      c.lineWidth = 2.5;
+      c.beginPath();
+      c.moveTo(cx, cy + 28);
+      c.lineTo(cx - 44, cy + 114);
+      c.lineTo(cx + 44, cy + 114);
+      c.closePath();
+      c.fill();
+      c.stroke();
+
+      // Danger tilt arcs around pivot
+      const tiltRatio = clamp(Math.abs(s4Bal.angle) / 0.38, 0, 1);
+      c.strokeStyle = tiltRatio > 0.7 ? C.RED : '#1B4730';
+      c.lineWidth = 3;
+      c.beginPath();
+      c.arc(cx, cy, bw / 2 + 16, -0.38, 0.38);
+      c.stroke();
+      c.beginPath();
+      c.arc(cx, cy, bw / 2 + 16, Math.PI - 0.38, Math.PI + 0.38);
+      c.stroke();
+
+      // Tilting gauge bar chamber
+      c.save();
+      c.translate(cx, cy);
+      c.rotate(s4Bal.angle);
+
+      drawLiquidGauge(c, -bw / 2, -bh / 2, bw, bh, s4Bal.liquid, stateTime * 1.8, {
+        amp: 9,
+        border: C.MINT,
+        bg: C.TRACK
+      });
+
+      // Player standing atop the tilting seesaw with rope directly anchored into the gauge bar edge!
+      const edgeLocalX = -bw / 2 + s4Bal.liquid * bw;
+      c.fillStyle = C.GREEN;
+      for (const sp of s4Bal.sparks) c.fillRect(sp.x - 2, sp.y - 2, 4, 4);
+      c.fillStyle = C.WHITE;
+      for (const sw of s4Bal.sweats) { c.beginPath(); c.arc(sw.x, sw.y, 2.2, 0, Math.PI * 2); c.fill(); }
+      drawGaugePuller(c, edgeLocalX, -bh / 2 - 22, {
+        pulling: s4Bal.pulling,
+        anchorY: 0,
+        offset: 48,
+        phase: stateTime * 15,
+        scale: 0.94
+      });
+
+      // Glowing balance bubble level in the middle of the bar
+      const bubbleX = clamp(s4Bal.angle * 320, -110, 110);
+      c.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      c.fillRect(-120, -8, 240, 16);
+      c.fillStyle = tiltRatio > 0.72 ? C.RED : C.WHITE;
+      c.beginPath();
+      c.arc(bubbleX, 0, 7, 0, Math.PI * 2);
+      c.fill();
+
+      c.restore();
+
+      c.fillStyle = C.WHITE;
+      c.font = `800 14px ${FONT_UI}`;
+      c.textAlign = 'center';
+      c.fillText(`BALANCE FILL ${Math.round(s4Bal.liquid * 100)}%`, cx, cy - 118);
+      c.restore();
+    }
+
+    // =========================================================================
+    // STAGE 5 (99.60% -> 99.68%): TIMED BLOCK THROW INTO THE LOADING GAUGE
+    // =========================================================================
+    const TET_PIECES = [];
+    // Fixed layout and alignment formula from waaang-webprototype2, commit 6bd18c7.
+    for (let k = 0; k < 4; k++) {
+      const y = 8 - 2 * k;
+      if (k % 2) {
+        for (const x of [2, 0]) TET_PIECES.push({ x, y, cells: [[0,0],[1,0],[0,-1],[1,-1]] });
+      } else {
+        TET_PIECES.push(
+          { x: 0, y, cells: [[0,0],[1,0],[2,0],[0,-1]] },
+          { x: 1, y, cells: [[0,-1],[1,-1],[2,-1],[2,0]] }
+        );
+      }
+    }
+    TET_PIECES.push({ x: 0, y: 0, cells: [[0,0],[1,0],[2,0],[3,0]] });
+
+    const s5Tet = {
+      cols: window.TETRIS_CONFIG.columns, rows: window.TETRIS_CONFIG.rows,
+      cell: window.TETRIS_CONFIG.cellSize, grid: [], placed: 0,
+      mode: 'AIM', phase: 0, block: -2, aligned: false,
+      throwT: 0, throwOK: false, throwX: 0, impactT: 0,
+      fillRatio: 0, clearT: 0, impactPiece: 0
+    };
+
+    /** Start the fixed nine-piece timing puzzle without changing other stages. */
+    function initStage5() {
+      state = 'S5';
+      Object.assign(s5Tet, {
+        grid: Array.from({ length: s5Tet.rows }, () => Array(s5Tet.cols).fill(null)),
+        placed: 0, mode: 'AIM', phase: 0, block: -2, aligned: false,
+        throwT: 0, throwOK: false, throwX: 0, impactT: 0,
+        fillRatio: 0, clearT: 0, impactPiece: 0
+      });
+      globalPct = 99.60;
+      syncUI();
+    }
+
+    /** Capture the timing decision once; repeated input cannot alter a flying block. */
+    function throwS5Piece() {
+      if (s5Tet.mode !== 'AIM') return;
+      s5Tet.throwOK = s5Tet.aligned;
+      s5Tet.throwX = s5Tet.block;
+      s5Tet.throwT = 0;
+      s5Tet.mode = 'THROW';
+      SFX.swoosh();
+    }
+
+    /** Commit a correctly timed landing, or show a local stage retry after a miss. */
+    function landS5Piece() {
+      s5Tet.impactT = window.TETRIS_CONFIG.impactSeconds;
+      s5Tet.impactPiece = s5Tet.placed;
+      if (!s5Tet.throwOK) {
+        failCount++;
+        s5Tet.mode = 'MISS';
+        SFX.hit();
+        syncUI();
+        return;
+      }
+      const piece = TET_PIECES[s5Tet.placed];
+      for (const [x, y] of piece.cells) s5Tet.grid[piece.y + y + 1][piece.x + x] = C.GREEN;
+      s5Tet.placed++;
+      s5Tet.fillRatio = s5Tet.placed / TET_PIECES.length;
+      globalPct = s5Tet.fillRatio === 1 ? 99.68 : 99.60 + s5Tet.fillRatio * 0.08;
+      s5Tet.phase = 0;
+      s5Tet.block = -2;
+      s5Tet.aligned = false;
+      s5Tet.mode = s5Tet.placed === TET_PIECES.length ? 'COMPLETE' : 'AIM';
+      SFX.pipeClick();
+      if (s5Tet.mode === 'COMPLETE') syncUI();
+    }
+
+    /** Update the original oscillating aim and the character's timed throw in seconds. */
+    function updateStage5(dt) {
+      if (state !== 'S5') return;
+      s5Tet.impactT = Math.max(0, s5Tet.impactT - dt);
+      if (s5Tet.mode === 'COMPLETE') {
+        s5Tet.clearT += dt;
+        if (s5Tet.clearT >= window.TETRIS_CONFIG.clearSeconds) {
+          SFX.lock();
+          startTrans('S5_BAR_TURN', window.TETRIS_CONFIG.transitionSeconds, initStage6, { fromStage: 5, toStage: 6 });
+        }
+        return;
+      }
+      const fire = justPressed.Space || justPressed.Enter || pointer.justDown;
+      if (s5Tet.mode === 'MISS') {
+        if (fire) initStage5();
+      } else if (s5Tet.mode === 'THROW') {
+        s5Tet.throwT = Math.min(window.TETRIS_CONFIG.throwSeconds, s5Tet.throwT + dt);
+        if (s5Tet.throwT >= window.TETRIS_CONFIG.throwSeconds) landS5Piece();
+      } else if (s5Tet.mode === 'AIM') {
+        const cfg = window.TETRIS_CONFIG;
+        s5Tet.phase += dt * cfg.aimRate * (cfg.aimBaseSpeed + cfg.aimStepSpeed * s5Tet.placed);
+        const target = TET_PIECES[s5Tet.placed].x;
+        const pos = cfg.aimCenter - cfg.aimSwing * Math.cos(s5Tet.phase);
+        s5Tet.aligned = Math.abs(pos - target) < cfg.aimTolerance;
+        s5Tet.block = s5Tet.aligned ? target : pos;
+        if (fire) throwS5Piece();
+      }
+    }
+
+    /** Bounds let the held, flying and target versions use the same piece geometry. */
+    function s5PieceBounds(piece) {
+      const xs = piece.cells.map(p => p[0]), ys = piece.cells.map(p => p[1]);
+      const minX = Math.min(...xs), minY = Math.min(...ys);
+      return { minX, minY, w: Math.max(...xs) - minX + 1, h: Math.max(...ys) - minY + 1 };
+    }
+
+    /** Draw a block centered on its hand, flight position or target slot. */
+    function drawS5Piece(c, piece, x, y, cell, ghost = false, color = C.GREEN) {
+      const b = s5PieceBounds(piece);
+      c.save();
+      c.translate(x, y);
+      c.fillStyle = color;
+      c.strokeStyle = color;
+      c.lineWidth = 2;
+      if (ghost) c.setLineDash([5, 4]);
+      for (const [a, d] of piece.cells) {
+        const px = (a - b.minX - b.w / 2) * cell + 2;
+        const py = (d - b.minY - b.h / 2) * cell + 2;
+        if (ghost) c.strokeRect(px, py, cell - 4, cell - 4);
+        else c.fillRect(px, py, cell - 4, cell - 4);
+      }
+      c.restore();
+    }
+
+    /** An overhead wind-up, release and follow-through use the existing character art. */
+    function drawS5Thrower(c, gx, gy, gh) {
+      const px = gx - 148, floor = gy + gh - 5, scale = 1.45;
+      const cfg = window.TETRIS_CONFIG;
+      const t = s5Tet.mode === 'THROW' ? s5Tet.throwT / cfg.throwSeconds : 0;
+      const wind = clamp(t / cfg.releaseFraction, 0, 1);
+      const follow = clamp((t - cfg.releaseFraction) / (1 - cfg.releaseFraction), 0, 1);
+      const hand = s5Tet.mode === 'THROW'
+        ? { x: lerp(-18, 32, wind) + follow * 8, y: lerp(-65, -45, wind) + follow * 18 }
+        : { x: -18, y: -65 };
+      c.save();
+      c.strokeStyle = C.BORDER;
+      c.lineWidth = 4;
+      c.beginPath(); c.moveTo(px - 45, floor + 8); c.lineTo(gx - 30, floor + 8); c.stroke();
+      c.translate(px, floor);
+      c.scale(scale, scale);
+      drawPictogram(c, 0, 0, { pose: 'work', phase: t * Math.PI, reach: hand });
+      c.restore();
+      return { x: px + hand.x * scale, y: floor + hand.y * scale };
+    }
+
+    /** Render the loading channel, timing target and a real hand-to-slot throw arc. */
+    function drawStage5(c) {
+      drawObsidianGrid(c, 0.25);
+      const gw = s5Tet.cols * s5Tet.cell, gh = (s5Tet.rows - 1) * s5Tet.cell;
+      const gx = LW / 2 - gw / 2, gy = LH / 2 - gh / 2 - 6;
+      // The nine stackable rows are the gauge. The reference's spare entry row stays offscreen.
+      c.fillStyle = C.TRACK; c.fillRect(gx, 0, gw, LH);
+      c.fillStyle = C.GREEN; c.fillRect(gx, gy + gh, gw, LH - gy - gh);
+      c.strokeStyle = C.BORDER; c.lineWidth = 2.5;
+      c.beginPath(); c.moveTo(gx, 0); c.lineTo(gx, LH);
+      c.moveTo(gx + gw, 0); c.lineTo(gx + gw, LH); c.stroke();
+      for (let r = 1; r < s5Tet.rows; r++) {
+        for (let col = 0; col < s5Tet.cols; col++) {
+          c.fillStyle = s5Tet.grid[r][col] || 'rgba(0,230,118,0.035)';
+          c.fillRect(gx + col * s5Tet.cell + 2, gy + (r - 1) * s5Tet.cell + 2, s5Tet.cell - 4, s5Tet.cell - 4);
+        }
+      }
+      const hand = drawS5Thrower(c, gx, gy, gh);
+      const piece = TET_PIECES[Math.min(s5Tet.placed, TET_PIECES.length - 1)];
+      const b = s5PieceBounds(piece);
+      const target = {
+        x: gx + (piece.x + b.minX + b.w / 2) * s5Tet.cell,
+        y: gy + (piece.y + b.minY + b.h / 2) * s5Tet.cell
+      };
+      if (s5Tet.mode !== 'COMPLETE') {
+        drawS5Piece(c, piece, target.x, target.y, s5Tet.cell, true, s5Tet.aligned ? C.WHITE : C.MINT);
+      }
+      if (s5Tet.mode === 'AIM') {
+        const aimX = gx + (s5Tet.block + b.minX + b.w / 2) * s5Tet.cell;
+        c.save();
+        c.strokeStyle = s5Tet.aligned ? C.WHITE : C.SLATE;
+        c.lineWidth = 2;
+        c.beginPath(); c.moveTo(gx - 96, gy - 28); c.lineTo(gx + gw + 96, gy - 28); c.stroke();
+        c.fillStyle = s5Tet.aligned ? C.GREEN : C.MINT;
+        c.beginPath(); c.moveTo(aimX - 8, gy - 42); c.lineTo(aimX + 8, gy - 42); c.lineTo(aimX, gy - 30); c.closePath(); c.fill();
+        if (s5Tet.aligned) {
+          c.setLineDash([5, 6]);
+          c.beginPath(); c.moveTo(aimX, gy - 23); c.lineTo(aimX, target.y - b.h * s5Tet.cell / 2); c.stroke();
+        }
+        c.restore();
+      }
+      const cfg = window.TETRIS_CONFIG;
+      const t = s5Tet.throwT / cfg.throwSeconds;
+      if (s5Tet.mode === 'AIM' || (s5Tet.mode === 'THROW' && t < cfg.releaseFraction)) {
+        drawS5Piece(c, piece, hand.x, hand.y - 15, s5Tet.cell * 0.48);
+      } else if (s5Tet.mode === 'THROW' || s5Tet.mode === 'MISS') {
+        const u = s5Tet.mode === 'MISS' ? 1 : clamp((t - cfg.releaseFraction) / (1 - cfg.releaseFraction), 0, 1);
+        const start = { x: gx - 148 + 32 * 1.45, y: gy + gh - 5 - 45 * 1.45 - 15 };
+        const end = { x: gx + (s5Tet.throwX + b.minX + b.w / 2) * s5Tet.cell, y: target.y };
+        const control = { x: lerp(start.x, end.x, 0.55), y: Math.min(start.y, end.y) - cfg.throwArcHeight };
+        const point = v => ({ x: (1-v)**2*start.x + 2*(1-v)*v*control.x + v*v*end.x,
+          y: (1-v)**2*start.y + 2*(1-v)*v*control.y + v*v*end.y });
+        for (let i = 3; i >= 0; i--) {
+          const v = Math.max(0, u - i * 0.045), pos = point(v);
+          c.save(); c.globalAlpha = i ? 0.13 / i : 1;
+          c.translate(pos.x, pos.y); c.rotate(Math.sin(v * Math.PI) * 0.45);
+          drawS5Piece(c, piece, 0, 0, s5Tet.cell * lerp(0.48, 1, v), false, s5Tet.mode === 'MISS' ? C.RED : C.GREEN);
+          c.restore();
+        }
+      }
+      if (s5Tet.impactT > 0) {
+        const landed = TET_PIECES[s5Tet.impactPiece], bounds = s5PieceBounds(landed);
+        const ix = gx + (landed.x + bounds.minX + bounds.w / 2) * s5Tet.cell;
+        const iy = gy + (landed.y + bounds.minY + bounds.h / 2) * s5Tet.cell;
+        c.strokeStyle = C.MINT; c.lineWidth = 2;
+        c.beginPath(); c.arc(ix, iy, (1 - s5Tet.impactT / cfg.impactSeconds) * 48 + 10, 0, Math.PI * 2); c.stroke();
+      }
+      c.textAlign = 'center'; c.font = `800 14px ${FONT_UI}`; c.fillStyle = C.WHITE;
+      c.fillText(`GAUGE ${Math.round(s5Tet.fillRatio * 100)}% · ${s5Tet.placed}/${TET_PIECES.length}`, LW / 2, gy - 60);
+      c.fillStyle = s5Tet.mode === 'MISS' ? C.RED : s5Tet.aligned ? C.MINT : C.SLATE;
+      const label = s5Tet.mode === 'MISS' ? 'MISSED · CLICK / SPACE TO RETRY'
+        : s5Tet.mode === 'THROW' ? 'THROW!'
+        : s5Tet.mode === 'COMPLETE' ? 'GAUGE FULL!'
+        : s5Tet.aligned ? 'ON TARGET · THROW!' : 'WAIT FOR THE DOTTED TARGET';
+      c.font = `800 12px ${FONT_UI}`;
+      c.save();
+      c.fillStyle = C.TRACK;
+      c.fillRect(LW / 2 - 140, gy + gh + 13, 280, 24);
+      c.restore();
+      c.fillText(label, LW / 2, gy + gh + 30);
+    }
+
+
+    /** Continue the filled block gauge as the same bar, rotating into a horizontal track. */
+    function drawS5BarTurn(c, k) {
+      drawObsidianGrid(c, 0.25);
+      const turn = easeInOutCubic(clamp(k / 0.78, 0, 1));
+      const zoom = easeInOutCubic(clamp((k - 0.48) / 0.52, 0, 1));
+      const gh = (s5Tet.rows - 1) * s5Tet.cell;
+      const gw = s5Tet.cols * s5Tet.cell;
+      const length = lerp(gh, LW * 1.18, zoom);
+      const height = lerp(gw, 84, turn);
+      const reach = LW * 2;
+      c.save();
+      c.translate(LW / 2, LH / 2 - 6);
+      c.rotate(-Math.PI / 2 * (1 - turn));
+      // The already filled section remains attached and extends off the left of the next track.
+      c.fillStyle = C.GREEN;
+      c.fillRect(-reach, -height / 2, reach + length / 2, height);
+      c.strokeStyle = C.BORDER;
+      c.lineWidth = 2.5;
+      c.strokeRect(-reach, -height / 2, reach + length / 2, height);
+
+      // Fade the block seams into one continuous gauge as in the reference transition.
+      c.save();
+      c.globalAlpha = 1 - clamp(k / 0.24, 0, 1);
+      c.strokeStyle = C.TRACK;
+      c.lineWidth = 4;
+      c.beginPath();
+      for (let i = 0; i <= 9; i++) {
+        const x = -gh / 2 + i * s5Tet.cell;
+        c.moveTo(x, -gw / 2); c.lineTo(x, gw / 2);
+      }
+      for (let i = 1; i < 4; i++) {
+        const y = -gw / 2 + i * s5Tet.cell;
+        c.moveTo(-gh / 2, y); c.lineTo(gh / 2, y);
+      }
+      c.stroke();
+      c.restore();
+      c.strokeStyle = C.MINT;
+      c.lineWidth = 1.5;
+      c.beginPath();
+      for (let x = -reach; x < length / 2; x += s5Tet.cell) {
+        c.moveTo(x, height / 2 + 5); c.lineTo(x, height / 2 + 16);
+      }
+      c.stroke();
+      c.restore();
+    }
+
+    // =========================================================================
+    // STAGE 6 (99.68% -> 99.75%): NEW! 3D 3RD-PERSON GAUGE TRACK RUNNER
+    // =========================================================================
+    const s6Run = {
+      lane: 0, visLane: 0, jumpY: 0, jumpV: 0, crouching: false,
+      prog: 0, dist: 0, speed: window.RUNNER_CONFIG.initialSpeed, hauling: true,
+      invuln: 0, shakeT: 0, knockbackT: 0, obs: []
+    };
+
+    /** Build a finite course once; collisions and waiting never generate new obstacles. */
+    function buildS6Course() {
+      const cfg = window.RUNNER_CONFIG;
+      return cfg.waves.flatMap((wave, row) => wave.map((entry, column) => {
+        const courseZ = cfg.firstObstacle + row * cfg.waveSpacing;
+        return { id: `${row}:${column}`, lane: entry.lane, kind: entry.kind,
+          courseZ, z: cfg.playerZ + courseZ, resolved: false };
+      }));
+    }
+
+    /** Reset the automatic runner and place the finite course obstacles exactly once. */
+    function initStage6() {
+      state = 'S6';
+      Object.assign(s6Run, {
+        lane: 0, visLane: 0, jumpY: 0, jumpV: 0, crouching: false,
+        prog: 0, dist: 0, speed: window.RUNNER_CONFIG.initialSpeed,
+        hauling: true, invuln: 0, shakeT: 0, knockbackT: 0, obs: buildS6Course()
+      });
+      globalPct = 99.68;
+      syncUI();
+    }
+
+    // Releasing focus must also release held runner input.
+    window.addEventListener('blur', () => {
+      if (state !== 'S6') return;
+      for (const key in keys) keys[key] = false;
+      for (const key in justPressed) justPressed[key] = false;
+      pointer.down = false;
+      s6Run.crouching = false;
+    });
+
+    /** Keep crouch held and derive every obstacle from one shared course distance. */
+    function updateStage6(dt) {
+      if (state !== 'S6') return;
+      const cfg = window.RUNNER_CONFIG;
+      s6Run.invuln = Math.max(0, s6Run.invuln - dt);
+      s6Run.shakeT = Math.max(0, s6Run.shakeT - dt);
+      s6Run.knockbackT = Math.max(0, s6Run.knockbackT - dt);
+
+      if (justPressed.ArrowLeft || justPressed.KeyA) { s6Run.lane = Math.max(-1, s6Run.lane - 1); SFX.step(); }
+      if (justPressed.ArrowRight || justPressed.KeyD) { s6Run.lane = Math.min(1, s6Run.lane + 1); SFX.step(); }
+      const crouchHeld = !!(keys.ArrowDown || keys.KeyS);
+      if (justPressed.Space && !crouchHeld && s6Run.jumpY <= 0.5) {
+        s6Run.jumpV = cfg.jumpSpeed;
+        SFX.step();
+      }
+      if (s6Run.jumpY > 0 || s6Run.jumpV > 0) {
+        s6Run.jumpY += s6Run.jumpV * dt;
+        s6Run.jumpV -= cfg.gravity * dt;
+        if (s6Run.jumpY <= 0) { s6Run.jumpY = 0; s6Run.jumpV = 0; }
+      }
+      const wasCrouching = s6Run.crouching;
+      s6Run.crouching = crouchHeld && s6Run.jumpY <= cfg.crouchMaxJump;
+      if (s6Run.crouching && !wasCrouching) SFX.step();
+      s6Run.visLane = lerp(s6Run.visLane, s6Run.lane, Math.min(1, dt * cfg.laneResponse));
+
+      const previousDist = s6Run.dist;
+      s6Run.hauling = true;
+      if (s6Run.knockbackT > 0) {
+        s6Run.speed = lerp(s6Run.speed, cfg.knockbackTarget, Math.min(1, dt * cfg.knockbackAcceleration));
+        s6Run.dist = Math.max(0, s6Run.dist + s6Run.speed * dt);
+      } else {
+        const targetSpeed = cfg.cruiseSpeed + s6Run.prog * cfg.progressSpeed;
+        s6Run.speed = lerp(s6Run.speed, targetSpeed, Math.min(1, dt * cfg.acceleration));
+        s6Run.dist = clamp(s6Run.dist + s6Run.speed * dt, 0, cfg.courseLength);
+      }
+
+      // Use the same distance for the entire collision pass. Impact speed changes
+      // cannot move later obstacles differently from earlier ones in this frame.
+      const collisionDist = s6Run.dist;
+      let hit = false;
+      for (const ob of s6Run.obs) {
+        const passed = collisionDist > ob.courseZ + cfg.hitBack;
+        const crossesPlayer = collisionDist >= previousDist
+          && previousDist <= ob.courseZ + cfg.hitBack
+          && collisionDist >= ob.courseZ - cfg.hitFront;
+        if (!ob.resolved && crossesPlayer && Math.abs(s6Run.visLane - ob.lane) < cfg.laneTolerance) {
+          const cleared = (ob.kind === 'low' && s6Run.jumpY > cfg.jumpClearance)
+            || (ob.kind === 'high' && s6Run.crouching);
+          ob.resolved = true;
+          if (!cleared && s6Run.invuln <= 0) {
+            failCount++;
+            s6Run.invuln = cfg.invulnerableSeconds;
+            s6Run.shakeT = cfg.shakeSeconds;
+            s6Run.knockbackT = cfg.knockbackSeconds;
+            s6Run.speed = cfg.knockbackSpeed;
+            hit = true;
+            SFX.hit();
+            SFX.tone(72, 0.25, 'sine', 0.15, 38);
+          }
+        }
+        if (passed) ob.resolved = true;
+      }
+      if (hit) s6Run.dist = Math.max(0, s6Run.dist - cfg.courseLength * cfg.hitPenaltyRatio);
+      s6Run.obs = s6Run.obs.filter(ob => !ob.resolved);
+      for (const ob of s6Run.obs) ob.z = cfg.playerZ + ob.courseZ - s6Run.dist;
+      s6Run.prog = clamp(s6Run.dist / cfg.courseLength, 0, 1);
+      globalPct = 99.68 + s6Run.prog * 0.07;
+
+      if (s6Run.prog >= 0.998) {
+        globalPct = 99.75;
+        SFX.lock();
+        startTrans('ROUTE_3D', 1.8, initStage7, { fromStage: 6, toStage: 7 });
+      }
+    }
+
+    function drawStage6(c) {
+      c.fillStyle = C.BLACK;
+      c.fillRect(0, 0, LW, LH);
+
+      const kbRatio = clamp(s6Run.knockbackT / window.RUNNER_CONFIG.knockbackSeconds, 0, 1);
+      const shakeMag = s6Run.shakeT > 0 ? lerp(12, 24, kbRatio) : 0;
+      const ox = s6Run.shakeT > 0 ? (Math.random() - 0.5) * shakeMag : 0;
+      const oy = s6Run.shakeT > 0 ? (Math.random() - 0.5) * (shakeMag * 0.85) : 0;
+
+      c.save();
+      c.translate(ox, oy);
+
+      const camX = s6Run.visLane * 42;
+      const camY = 175;
+      // Dynamic FOV punch-out during knockback for visceral backward impact
+      const focal = 620 - easeOutCubic(kbRatio) * 105;
+      const horizonY = LH * 0.34;
+      const laneW = 135;
+      const halfTrackW = laneW * 1.56;
+      const playerZ = window.RUNNER_CONFIG.playerZ;
+
+      function projTrack(wx, wy, wz) {
+        const z = Math.max(30, wz);
+        const sc = focal / z;
+        return {
+          x: LW / 2 + (wx - camX) * sc,
+          y: horizonY + (camY - wy) * sc,
+          sc
+        };
+      }
+
+      // Subtle horizon emerald atmospheric glow
+      const hGrad = c.createLinearGradient(0, horizonY - 120, 0, horizonY + 80);
+      hGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      hGrad.addColorStop(0.65, 'rgba(0, 230, 118, 0.14)');
+      hGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      c.fillStyle = hGrad;
+      c.fillRect(0, horizonY - 120, LW, 200);
+
+      // 3D Gauge Track Floor: filled emerald gauge stays strictly anchored behind the player's feet (never runs ahead by itself!)
+      const zNear = 70;
+      const zFar = 1650;
+      const fillZ = playerZ - 6;
+
+      const fNL = projTrack(-halfTrackW, 0, zNear);
+      const fNR = projTrack(halfTrackW, 0, zNear);
+      const fFR = projTrack(halfTrackW, 0, zFar);
+      const fFL = projTrack(-halfTrackW, 0, zFar);
+
+      // Empty track base
+      c.fillStyle = C.TRACK;
+      c.beginPath();
+      c.moveTo(fNL.x, fNL.y);
+      c.lineTo(fNR.x, fNR.y);
+      c.lineTo(fFR.x, fFR.y);
+      c.lineTo(fFL.x, fFL.y);
+      c.closePath();
+      c.fill();
+
+      // Live emerald filled gauge zone trailing directly behind the runner's haul cables
+      const gFL = projTrack(-halfTrackW, 0, fillZ);
+      const gFR = projTrack(halfTrackW, 0, fillZ);
+      const trackGrad = c.createLinearGradient(0, fNL.y, 0, gFL.y);
+      trackGrad.addColorStop(0, '#00B25B');
+      trackGrad.addColorStop(0.7, C.GREEN);
+      trackGrad.addColorStop(1, C.MINT);
+      c.fillStyle = trackGrad;
+      c.beginPath();
+      c.moveTo(fNL.x, fNL.y);
+      c.lineTo(fNR.x, fNR.y);
+      c.lineTo(gFR.x, gFR.y);
+      c.lineTo(gFL.x, gFL.y);
+      c.closePath();
+      c.fill();
+
+      // Scrolling horizontal gauge ticks along the 3D track (wraps cleanly during negative knockback)
+      const tickStep = 120;
+      const tickOff = ((s6Run.dist % tickStep) + tickStep) % tickStep;
+      for (let z = zNear + (tickStep - tickOff); z < zFar; z += tickStep) {
+        const pL = projTrack(-halfTrackW, 0, z);
+        const pR = projTrack(halfTrackW, 0, z);
+        const filled = z <= fillZ;
+        c.strokeStyle = filled ? 'rgba(5, 22, 12, 0.35)' : 'rgba(29, 66, 46, 0.65)';
+        c.lineWidth = clamp(2.2 * pL.sc, 1, 3);
+        c.beginPath();
+        c.moveTo(pL.x, pL.y);
+        c.lineTo(pR.x, pR.y);
+        c.stroke();
+      }
+
+      // Glowing frontier bar across the track
+      c.save();
+      c.strokeStyle = C.WHITE;
+      c.shadowColor = C.GREEN;
+      c.shadowBlur = 16;
+      c.lineWidth = clamp(4 * gFL.sc, 2, 5);
+      c.beginPath();
+      c.moveTo(gFL.x, gFL.y);
+      c.lineTo(gFR.x, gFR.y);
+      c.stroke();
+      c.restore();
+
+      // Approaching luminous finish threshold gate (moves closer only as player hauls!)
+      const goalZ = lerp(2200, playerZ + 30, s6Run.prog);
+      if (goalZ < zFar && goalZ > zNear) {
+        const gl = projTrack(-halfTrackW, 0, goalZ);
+        const gr = projTrack(halfTrackW, 0, goalZ);
+        const glT = projTrack(-halfTrackW, 180, goalZ);
+        const grT = projTrack(halfTrackW, 180, goalZ);
+        c.save();
+        c.strokeStyle = C.GREEN;
+        c.shadowColor = C.GREEN;
+        c.shadowBlur = 18;
+        c.lineWidth = clamp(5 * gl.sc, 2, 6);
+        c.beginPath();
+        c.moveTo(gl.x, gl.y); c.lineTo(glT.x, glT.y);
+        c.lineTo(grT.x, grT.y); c.lineTo(gr.x, gr.y);
+        c.stroke();
+        c.restore();
+      }
+
+      // Lane dividers & raised glowing outer rails
+      for (const lx of [-laneW * 0.5, laneW * 0.5]) {
+        const a = projTrack(lx, 0, zNear);
+        const b = projTrack(lx, 0, zFar);
+        c.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.moveTo(a.x, a.y);
+        c.lineTo(b.x, b.y);
+        c.stroke();
+      }
+      c.strokeStyle = C.GREEN;
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(fNL.x, fNL.y); c.lineTo(fFL.x, fFL.y);
+      c.moveTo(fNR.x, fNR.y); c.lineTo(fFR.x, fFR.y);
+      c.stroke();
+
+      // Sort and draw high-quality extruded 3D obstacles back-to-front
+      const sortedObs = s6Run.obs.slice().sort((a, b) => b.z - a.z);
+
+      function drawPoly(pts, fill, stroke = null, lw = 1.5) {
+        c.beginPath();
+        c.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) c.lineTo(pts[i].x, pts[i].y);
+        c.closePath();
+        if (fill) { c.fillStyle = fill; c.fill(); }
+        if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); }
+      }
+
+      function draw3DBox(x0, x1, y0, y1, z0, z1, colors) {
+        const fbl = projTrack(x0, y0, z0), fbr = projTrack(x1, y0, z0);
+        const ftr = projTrack(x1, y1, z0), ftl = projTrack(x0, y1, z0);
+        const bbl = projTrack(x0, y0, z1), bbr = projTrack(x1, y0, z1);
+        const btr = projTrack(x1, y1, z1), btl = projTrack(x0, y1, z1);
+        if (x0 > s6Run.visLane * 42) drawPoly([bbl, fbl, ftl, btl], colors.side, colors.edge, 1.2);
+        if (x1 < s6Run.visLane * 42) drawPoly([fbr, bbr, btr, ftr], colors.side, colors.edge, 1.2);
+        if (y1 < camY) drawPoly([ftl, ftr, btr, btl], colors.top, colors.edge, 1.2);
+        if (y0 > 0) drawPoly([fbl, fbr, bbr, bbl], colors.bottom || colors.side, colors.edge, 1.2);
+        drawPoly([fbl, fbr, ftr, ftl], colors.front, colors.edge, 1.8);
+        return { fbl, fbr, ftr, ftl };
+      }
+
+      for (const ob of sortedObs) {
+        if (ob.z < 50 || ob.z > 1650) continue;
+        const depthFade = clamp(1.18 - ob.z / 1650, 0.22, 1);
+        const cxW = ob.lane * laneW;
+        const hw = laneW * 0.43;
+        const zFront = ob.z;
+        const zBack = ob.z + 52;
+
+        // Ground shadow under every obstacle
+        const s0 = projTrack(cxW - hw * 1.05, 1, zFront);
+        const s1 = projTrack(cxW + hw * 1.05, 1, zFront);
+        const s2 = projTrack(cxW + hw * 1.05, 1, zBack);
+        const s3p = projTrack(cxW - hw * 1.05, 1, zBack);
+        drawPoly([s0, s1, s2, s3p], `rgba(0, 0, 0, ${(0.55 * depthFade).toFixed(3)})`);
+
+        c.save();
+        if (ob.kind === 'low') {
+          // 1) Extruded 3D Hazard Barricade (Jump over!)
+          const box = draw3DBox(cxW - hw, cxW + hw, 0, 52, zFront, zBack, {
+            front: `rgba(210, 22, 54, ${(0.95 * depthFade).toFixed(3)})`,
+            top: `rgba(255, 72, 102, ${(0.95 * depthFade).toFixed(3)})`,
+            side: `rgba(115, 10, 28, ${(0.95 * depthFade).toFixed(3)})`,
+            edge: `rgba(255, 255, 255, ${(0.85 * depthFade).toFixed(3)})`
+          });
+
+          c.save();
+          c.beginPath();
+          c.moveTo(box.fbl.x, box.fbl.y); c.lineTo(box.fbr.x, box.fbr.y);
+          c.lineTo(box.ftr.x, box.ftr.y); c.lineTo(box.ftl.x, box.ftl.y);
+          c.closePath();
+          c.clip();
+          const stripes = 5;
+          for (let st = 0; st < stripes; st++) {
+            const t0 = st / stripes;
+            const t1 = (st + 0.45) / stripes;
+            const p0 = { x: lerp(box.fbl.x, box.fbr.x, t0), y: box.fbl.y };
+            const p1 = { x: lerp(box.fbl.x, box.fbr.x, t1), y: box.fbl.y };
+            const p2 = { x: lerp(box.ftl.x, box.ftr.x, t1 + 0.14), y: box.ftl.y };
+            const p3 = { x: lerp(box.ftl.x, box.ftr.x, t0 + 0.14), y: box.ftl.y };
+            drawPoly([p0, p1, p2, p3], `rgba(255, 230, 0, ${(0.92 * depthFade).toFixed(3)})`);
+          }
+          c.restore();
+
+          const blink = 0.65 + 0.35 * Math.sin(stateTime * 14 + ob.z * 0.02);
+          for (const bxW of [cxW - hw * 0.78, cxW + hw * 0.78]) {
+            const bp = projTrack(bxW, 60, zFront + 10);
+            c.fillStyle = `rgba(255, 234, 0, ${(blink * depthFade).toFixed(3)})`;
+            c.shadowColor = '#FFEA00';
+            c.shadowBlur = 12;
+            c.beginPath();
+            c.arc(bp.x, bp.y, clamp(8 * bp.sc, 2.5, 9), 0, Math.PI * 2);
+            c.fill();
+          }
+        } else if (ob.kind === 'high') {
+          // 2) Extruded 3D Overhead Laser Gantry (Slide under!)
+          const strutW = 14;
+          draw3DBox(cxW - hw, cxW - hw + strutW, 0, 150, zFront, zFront + 24, {
+            front: '#3A111A', top: '#5A1E2B', side: '#24080E', edge: 'rgba(255,140,160,0.65)'
+          });
+          draw3DBox(cxW + hw - strutW, cxW + hw, 0, 150, zFront, zFront + 24, {
+            front: '#3A111A', top: '#5A1E2B', side: '#24080E', edge: 'rgba(255,140,160,0.65)'
+          });
+
+          draw3DBox(cxW - hw - 4, cxW + hw + 4, 76, 150, zFront, zBack, {
+            front: `rgba(255, 38, 76, ${(0.95 * depthFade).toFixed(3)})`,
+            top: `rgba(255, 108, 132, ${(0.95 * depthFade).toFixed(3)})`,
+            side: `rgba(130, 14, 36, ${(0.95 * depthFade).toFixed(3)})`,
+            bottom: `rgba(255, 220, 0, ${(0.85 * depthFade).toFixed(3)})`,
+            edge: `rgba(255, 255, 255, ${(0.9 * depthFade).toFixed(3)})`
+          });
+
+          const l0 = projTrack(cxW - hw + strutW, 76, zFront + 8);
+          const l1 = projTrack(cxW + hw - strutW, 76, zFront + 8);
+          c.strokeStyle = `rgba(255, 234, 0, ${(0.95 * depthFade).toFixed(3)})`;
+          c.shadowColor = '#FF1744';
+          c.shadowBlur = 14;
+          c.lineWidth = clamp(4 * l0.sc, 2, 5);
+          c.beginPath();
+          c.moveTo(l0.x, l0.y);
+          c.lineTo(l1.x, l1.y);
+          c.stroke();
+        } else {
+          // 3) Extruded 3D Error Monolith Pillar (Switch lanes!)
+          draw3DBox(cxW - hw * 0.84, cxW + hw * 0.84, 0, 156, zFront, zBack + 14, {
+            front: `rgba(42, 8, 16, ${(0.96 * depthFade).toFixed(3)})`,
+            top: `rgba(255, 45, 85, ${(0.95 * depthFade).toFixed(3)})`,
+            side: `rgba(22, 4, 8, ${(0.96 * depthFade).toFixed(3)})`,
+            edge: `rgba(255, 59, 92, ${(0.92 * depthFade).toFixed(3)})`
+          });
+
+          const pulse = 0.65 + 0.35 * Math.sin(stateTime * 10 + ob.z * 0.01);
+          for (let v = 0; v < 3; v++) {
+            const vy0 = 28 + v * 38;
+            const vy1 = vy0 + 18;
+            const v0 = projTrack(cxW - hw * 0.56, vy0, zFront - 1);
+            const v1 = projTrack(cxW + hw * 0.56, vy0, zFront - 1);
+            const v2 = projTrack(cxW + hw * 0.56, vy1, zFront - 1);
+            const v3 = projTrack(cxW - hw * 0.56, vy1, zFront - 1);
+            drawPoly([v0, v1, v2, v3], `rgba(255, 30, 72, ${(pulse * depthFade).toFixed(3)})`);
+          }
+        }
+        c.restore();
+      }
+
+      // 3rd-person TRUE BACK-VIEW runner hauling the gauge forward into the 3D track
+      const pPos = projTrack(s6Run.visLane * laneW, s6Run.jumpY, playerZ);
+      const shadowPos = projTrack(s6Run.visLane * laneW, 0, playerZ);
+      c.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      c.beginPath();
+      c.ellipse(shadowPos.x, shadowPos.y, 26 * shadowPos.sc, 9 * shadowPos.sc, 0, 0, Math.PI * 2);
+      c.fill();
+
+      if (!(s6Run.invuln > 0 && Math.floor(stateTime * 16) % 2 === 0)) {
+        c.save();
+        c.translate(pPos.x, pPos.y + kbRatio * 14);
+        const sc = pPos.sc * (0.96 - kbRatio * 0.08);
+        c.scale(sc, sc);
+        drawBackViewPuller(c, 0, 0, {
+          hauling: s6Run.hauling,
+          jumping: s6Run.jumpY > 4,
+          sliding: s6Run.crouching,
+          knockback: kbRatio,
+          bank: s6Run.lane - s6Run.visLane,
+          phase: stateTime * (s6Run.hauling ? 19 : 6)
+        });
+        c.restore();
+      }
+
+      // Visceral backward knockback shockwave ring, reverse speed streaks & crimson impact vignette
+      if (kbRatio > 0.01) {
+        c.save();
+        const ringProg = 1 - kbRatio;
+        const shockR = lerp(70, LW * 0.56, easeOutCubic(ringProg));
+        c.strokeStyle = `rgba(255, 59, 92, ${(kbRatio * 0.85).toFixed(3)})`;
+        c.lineWidth = lerp(12, 2, ringProg);
+        c.beginPath();
+        c.arc(pPos.x, pPos.y - 34, shockR, 0, Math.PI * 2);
+        c.stroke();
+
+        const streakCnt = 16;
+        for (let i = 0; i < streakCnt; i++) {
+          const ang = (i / streakCnt) * Math.PI * 2 + 0.1;
+          const rOuter = lerp(LW * 0.60, 170, ringProg);
+          const rInner = Math.max(40, rOuter - 95 * kbRatio);
+          c.strokeStyle = i % 2 === 0
+            ? `rgba(255, 59, 92, ${(kbRatio * 0.62).toFixed(3)})`
+            : `rgba(255, 255, 255, ${(kbRatio * 0.42).toFixed(3)})`;
+          c.lineWidth = 2.2;
+          c.beginPath();
+          c.moveTo(LW / 2 + Math.cos(ang) * rOuter, LH / 2 + Math.sin(ang) * rOuter);
+          c.lineTo(LW / 2 + Math.cos(ang) * rInner, LH / 2 + Math.sin(ang) * rInner);
+          c.stroke();
+        }
+
+        const vig = c.createRadialGradient(LW / 2, LH / 2, LH * 0.25, LW / 2, LH / 2, LW * 0.68);
+        vig.addColorStop(0, 'rgba(255, 23, 68, 0)');
+        vig.addColorStop(1, `rgba(255, 23, 68, ${(kbRatio * 0.48).toFixed(3)})`);
+        c.fillStyle = vig;
+        c.fillRect(-20, -20, LW + 40, LH + 40);
+        c.restore();
+      }
+
+      c.restore();
+    }
+
+    // =========================================================================
+    // STAGE 7 (99.75% -> 99.83%): PIPE WORKSHOP: WALK, TURN VALVES AND DELIVER WATER
+    // =========================================================================
+    const PIPE_BASE = window.PipePuzzle.baseMasks;
+    const s7 = window.PipePuzzle.create(window.PLUMBING_CONFIG);
+
+    /** Screen position of the workshop; the simulation uses board-local coordinates. */
+    function s7Board() {
+      const cfg = window.PLUMBING_CONFIG;
+      return { x: (LW - cfg.cols * cfg.cell) / 2, y: (LH - cfg.rows * cfg.cell) / 2,
+        w: cfg.cols * cfg.cell, h: cfg.rows * cfg.cell, cell: cfg.cell };
+    }
+
+    /** Recheck actual reciprocal pipe ports after a repair. */
+    function computeS7Flow() { window.PipePuzzle.rebuild(s7); }
+
+    /** Enter the pipe workshop with a walking character and a fixed repairable layout. */
+    function initStage7() {
+      state = 'S7';
+      Object.assign(s7, window.PipePuzzle.create(window.PLUMBING_CONFIG));
+      globalPct = 99.75;
+      syncUI();
+    }
+
+    /** Walk to a valve before rotating it; finish only when water reaches the destination. */
+    function updateStage7(dt) {
+      if (state !== 'S7') return;
+      const board = s7Board();
+      if (pointer.justDown) {
+        const col = Math.floor((pointer.x - board.x) / board.cell);
+        const row = Math.floor((pointer.y - board.y) / board.cell);
+        window.PipePuzzle.requestTurn(s7, row, col);
+      }
+      const turns = s7.turns, solved = s7.solved;
+      window.PipePuzzle.update(s7, dt, {
+        dx: (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0),
+        dy: (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0),
+        interact: !!(justPressed.KeyE || justPressed.Space || justPressed.Enter)
+      });
+      if (s7.turns > turns) SFX.pipeClick();
+      if (s7.solved && !solved) { SFX.lock(); syncUI(); }
+      globalPct = s7.solved ? 99.83 : 99.75 + s7.progress * 0.08;
+      if (s7.done) {
+        startTrans('ROUTE_3D', window.PLUMBING_CONFIG.transitionSeconds, initStage8, { fromStage: 7, toStage: 8 });
+      }
+    }
+
+    /** Physical hollow pipe arms, metal couplings and a hand-operated wheel. */
+    function drawS7Pipe(c, tile, r, col, board) {
+      const cfg = window.PLUMBING_CONFIG, half = board.cell / 2;
+      const cx = board.x + (col + 0.5) * board.cell, cy = board.y + (r + 0.5) * board.cell;
+      const near = s7.nearby && s7.nearby.r === r && s7.nearby.c === col;
+      const target = s7.target && s7.target.r === r && s7.target.c === col;
+      const vectors = [[1,0,-1],[2,1,0],[4,0,1],[8,-1,0]];
+      c.save();
+      c.fillStyle = near ? '#0E2418' : '#08140D';
+      c.fillRect(cx-half+3, cy-half+3, board.cell-6, board.cell-6);
+      c.strokeStyle = near ? C.MINT : target ? C.SLATE : '#132D1E';
+      c.lineWidth = near ? 2 : 1;
+      c.strokeRect(cx-half+3, cy-half+3, board.cell-6, board.cell-6);
+      c.translate(cx, cy);
+      c.save();
+      c.rotate(tile.visRot);
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      c.beginPath();
+      for (const [bit,dx,dy] of vectors) if (PIPE_BASE[tile.t] & bit) {
+        c.moveTo(0,0); c.lineTo(dx*half,dy*half);
+      }
+      c.strokeStyle = '#395443'; c.lineWidth = 34; c.stroke();
+      c.strokeStyle = '#06100A'; c.lineWidth = 24; c.stroke();
+      for (const [bit,dx,dy] of vectors) if (PIPE_BASE[tile.t] & bit) {
+        const x=dx*(half-7),y=dy*(half-7);
+        c.strokeStyle = C.SLATE; c.lineWidth = 3;
+        c.beginPath(); c.moveTo(x-dy*15,y+dx*15); c.lineTo(x+dy*15,y-dx*15); c.stroke();
+      }
+      c.restore();
+
+      // The liquid front enters from the upstream port, then divides toward connected arms.
+      if (tile.fill > 0 && tile.turnT <= 0) {
+        const mask = window.PipePuzzle.rotateMask(PIPE_BASE[tile.t],tile.rot);
+        const entry = !tile.parent ? 8 : tile.parent[0]<r ? 1 : tile.parent[1]>col ? 2 : tile.parent[0]>r ? 4 : 8;
+        const inlet = vectors.find(v => v[0] === entry);
+        const f = tile.fill;
+        c.beginPath();
+        if (mask & entry) {
+          c.moveTo(inlet[1]*half,inlet[2]*half);
+          c.lineTo(inlet[1]*half*(1-Math.min(1,f*2)),inlet[2]*half*(1-Math.min(1,f*2)));
+        }
+        if (f>0.5) for (const [bit,dx,dy] of vectors) if ((mask&bit) && bit!==entry) {
+          c.moveTo(0,0); c.lineTo(dx*half*(f*2-1),dy*half*(f*2-1));
+        }
+        c.lineCap = 'round';
+        c.strokeStyle = C.GREEN; c.lineWidth = 14; c.stroke();
+        c.save(); c.globalAlpha = 0.85;
+        c.strokeStyle = C.MINT; c.lineWidth = 3; c.setLineDash([7,17]);
+        c.lineDashOffset = -stateTime*38; c.stroke(); c.restore();
+      }
+      // Valve wheel is separate from the water, making this read as plumbing rather than a circuit.
+      c.save(); c.rotate(tile.visRot);
+      c.fillStyle = C.TRACK; c.beginPath(); c.arc(0,0,13,0,Math.PI*2); c.fill();
+      c.strokeStyle = near ? C.WHITE : C.SLATE; c.lineWidth = 2.5;
+      c.beginPath(); c.arc(0,0,13,0,Math.PI*2); c.stroke();
+      c.beginPath(); c.moveTo(-11,0); c.lineTo(11,0); c.moveTo(0,-11); c.lineTo(0,11); c.stroke();
+      c.fillStyle = tile.reachable ? C.GREEN : C.SLATE;
+      c.beginPath(); c.arc(0,0,3,0,Math.PI*2); c.fill();
+      c.restore(); c.restore();
+    }
+
+    /** Keep the existing character art while walking and reaching to spin a valve wheel. */
+    function drawS7Worker(c,board) {
+      const x=board.x+s7.player.x,y=board.y+s7.player.y;
+      c.save(); c.fillStyle='rgba(0,0,0,0.5)';
+      c.beginPath();c.ellipse(x,y+2,17,5,0,0,Math.PI*2);c.fill();c.restore();
+      if (s7.work) {
+        const work=s7.work,tile=s7.tiles[work.r][work.c];
+        const cx=board.x+(work.c+0.5)*board.cell,cy=board.y+(work.r+0.5)*board.cell;
+        const grip={x:cx+Math.cos(tile.visRot)*11,y:cy+Math.sin(tile.visRot)*11};
+        drawPictogram(c,x,y,{pose:'work',reach:grip,phase:stateTime*12});
+        c.strokeStyle=C.WHITE;c.lineWidth=2;c.beginPath();
+        c.moveTo(grip.x-3,grip.y+8);c.lineTo(grip.x+5,grip.y-5);c.stroke();
+      } else {
+        c.save();c.translate(x,y);c.scale(s7.facing,1);
+        drawPictogram(c,0,0,{pose:s7.moving?'run':'idle',phase:stateTime*14});c.restore();
+      }
+      if (s7.nearby && !s7.moving && !s7.work && !s7.solved) {
+        c.fillStyle=C.WHITE;c.font=`800 11px ${FONT_UI}`;c.textAlign='center';
+        c.fillText('E · TURN',x,y+21);
+      }
+    }
+
+    /** Water-like loading bar passes through a workshop of real, rotatable pipe fittings. */
+    function drawStage7(c) {
+      drawObsidianGrid(c,0.30);
+      const board=s7Board(),cfg=window.PLUMBING_CONFIG;
+      const inletY=board.y+(cfg.entryRow+0.5)*board.cell;
+      const outletY=board.y+(cfg.exitRow+0.5)*board.cell;
+      const exitX=board.x+board.w,goalX=LW-64,outWidth=goalX-22-exitX;
+      drawLiquidGauge(c,0,inletY-18,board.x,36,1,stateTime,{amp:0,border:C.BORDER,bg:C.TRACK});
+      drawLiquidGauge(c,exitX,outletY-18,outWidth,36,s7.destinationFill,stateTime,
+        {amp:4,border:C.BORDER,bg:C.TRACK,color:C.GREEN,highlight:C.MINT});
+      c.fillStyle=C.TRACK;c.fillRect(board.x,board.y,board.w,board.h);
+      c.strokeStyle=C.BORDER;c.lineWidth=2;c.strokeRect(board.x,board.y,board.w,board.h);
+      if(s7.target){
+        const p=window.PipePuzzle.valvePoint(s7,s7.target.r,s7.target.c);
+        c.save();c.strokeStyle=C.SLATE;c.globalAlpha=0.55;c.lineWidth=1.5;c.setLineDash([4,7]);
+        c.beginPath();c.moveTo(board.x+s7.player.x,board.y+s7.player.y);
+        c.lineTo(board.x+p.x,board.y+p.y);c.stroke();c.restore();
+      }
+      for(let r=0;r<cfg.rows;r++)for(let col=0;col<cfg.cols;col++)drawS7Pipe(c,s7.tiles[r][col],r,col,board);
+      drawS7Worker(c,board);
+
+      c.fillStyle=C.TRACK;c.beginPath();c.arc(goalX,outletY,23,0,Math.PI*2);c.fill();
+      c.strokeStyle=s7.solved?C.MINT:C.BORDER;c.lineWidth=3;c.stroke();
+      if(s7.destinationFill>0){
+        c.strokeStyle=C.GREEN;c.lineWidth=10;
+        c.beginPath();c.arc(goalX,outletY,14,-Math.PI/2,-Math.PI/2+s7.destinationFill*Math.PI*2);c.stroke();
+      }
+      if(s7.solved){
+        c.strokeStyle=C.WHITE;c.lineWidth=3;c.beginPath();c.moveTo(goalX-7,outletY);
+        c.lineTo(goalX-1,outletY+6);c.lineTo(goalX+9,outletY-7);c.stroke();
+      }
+      c.textAlign='center';c.font=`800 19px ${FONT_UI}`;c.fillStyle=C.WHITE;
+      c.fillText('PIPE WORKSHOP',LW/2,board.y-48);
+      c.font=`800 12px ${FONT_UI}`;c.fillStyle=C.SLATE;
+      c.fillText('WALK TO A VALVE · TURN TO CONNECT THE WATER',LW/2,board.y-25);
+      c.fillStyle=C.MINT;c.fillText('SOURCE',board.x-90,inletY-32);
+      c.fillStyle=s7.solved?C.MINT:C.SLATE;
+      c.fillText('DESTINATION',exitX+outWidth/2,outletY-32);
+      c.fillText(`${Math.round(s7.destinationFill*100)}%`,exitX+outWidth/2,outletY+43);
+      c.fillStyle=s7.solved?C.MINT:C.WHITE;
+      c.font=`800 14px ${FONT_UI}`;
+      c.fillText(s7.solved?'WATER DELIVERED · ROUTE OPEN':'FOLLOW THE WATER · REPAIR THE NEXT VALVE',LW/2,board.y+board.h+47);
+    }
+
+    // =========================================================================
+    // STAGE 8 (99.83% -> 99.90%): CONTINUOUS 2D HORIZONTAL GAUGE PULL
+    // =========================================================================
+    const s8 = {
+      tx: 140,
+      tw: 1030,
+      ty: 225,
+      th: 270,
+      prog: 0.08,
+      py: 360,
+      pulling: false,
+      invuln: 0,
+      spawnT: 0.85,
+      laserT: 2.6,
+      blocks: [],
+      lasers: [],
+      sparks: [],
+      sweats: []
+    };
+
+    function initStage8() {
+      state = 'S8';
+      s8.prog = 0.08;
+      s8.py = s8.ty + s8.th / 2;
+      s8.pulling = false;
+      s8.invuln = 0;
+      s8.spawnT = 0.85;
+      s8.laserT = 2.6;
+      s8.blocks = [];
+      s8.lasers = [];
+      s8.sparks = [];
+      s8.sweats = [];
+      globalPct = 99.83;
+      syncUI();
+    }
+
+    function updateStage8(dt) {
+      if (s8.invuln > 0) s8.invuln = Math.max(0, s8.invuln - dt);
+
+      const moveY = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
+      s8.py = clamp(s8.py + moveY * 340 * dt, s8.ty + 34, s8.ty + s8.th - 34);
+      if (pointer.down) {
+        s8.py = clamp(lerp(s8.py, pointer.y, Math.min(1, dt * 12)), s8.ty + 34, s8.ty + s8.th - 34);
+      }
+
+      s8.pulling = !!(keys.ArrowRight || keys.KeyD || keys.Space || pointer.down);
+      if (s8.pulling) {
+        s8.prog = clamp(s8.prog + dt * 0.095, 0, 1);
+        const edgeX = s8.tx + s8.prog * s8.tw;
+        if (Math.random() < 0.55) {
+          s8.sparks.push({ x: edgeX, y: s8.py, vx: -110 - Math.random() * 140, vy: (Math.random() - 0.5) * 140, life: 0.35 });
+        }
+        if (Math.random() < 0.2) {
+          s8.sweats.push({ x: edgeX + 48, y: s8.py - 22, vx: 30 + Math.random() * 35, vy: -45 - Math.random() * 35, life: 0.42 });
+        }
+      }
+
+      s8.spawnT -= dt;
+      if (s8.spawnT <= 0) {
+        s8.spawnT = 0.72 + Math.random() * 0.55;
+        const kind = Math.random() < 0.5 ? 'err' : 'saw';
+        s8.blocks.push({
+          kind,
+          x: LW + 50,
+          y: s8.ty + 36 + Math.random() * (s8.th - 72),
+          w: kind === 'err' ? 54 : 38,
+          h: kind === 'err' ? 34 : 38,
+          vx: -(280 + Math.random() * 160)
+        });
+      }
+
+      s8.laserT -= dt;
+      if (s8.laserT <= 0) {
+        s8.laserT = 2.9 + Math.random() * 1.1;
+        s8.lasers.push({ y: s8.ty + 42 + Math.random() * (s8.th - 84), warn: 0.95, active: 0.32 });
+      }
+
+      const px = s8.tx + s8.prog * s8.tw + 44;
+      const py = s8.py;
+
+      for (let i = s8.blocks.length - 1; i >= 0; i--) {
+        const b = s8.blocks[i];
+        b.x += b.vx * dt;
+        if (b.x < -80) { s8.blocks.splice(i, 1); continue; }
+        if (s8.invuln <= 0 && Math.abs(px - b.x) < b.w * 0.5 + 12 && Math.abs(py - b.y) < b.h * 0.5 + 16) {
+          failCount++;
+          s8.invuln = 1.15;
+          s8.prog = Math.max(0.05, s8.prog - 0.10);
+          SFX.hit();
+        }
+      }
+
+      for (let i = s8.lasers.length - 1; i >= 0; i--) {
+        const l = s8.lasers[i];
+        if (l.warn > 0) l.warn -= dt;
+        else {
+          l.active -= dt;
+          if (s8.invuln <= 0 && Math.abs(py - l.y) < 20) {
+            failCount++;
+            s8.invuln = 1.15;
+            s8.prog = Math.max(0.05, s8.prog - 0.10);
+            SFX.hit();
+          }
+          if (l.active <= 0) s8.lasers.splice(i, 1);
+        }
+      }
+
+      for (let i = s8.sparks.length - 1; i >= 0; i--) {
+        const sp = s8.sparks[i];
+        sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.life -= dt;
+        if (sp.life <= 0) s8.sparks.splice(i, 1);
+      }
+      for (let i = s8.sweats.length - 1; i >= 0; i--) {
+        const sw = s8.sweats[i];
+        sw.x += sw.vx * dt; sw.y += sw.vy * dt; sw.vy += 180 * dt; sw.life -= dt;
+        if (sw.life <= 0) s8.sweats.splice(i, 1);
+      }
+
+      globalPct = 99.83 + s8.prog * 0.07;
+      if (s8.prog >= 0.995) {
+        globalPct = 99.90;
+        startTrans('TO_ENDING', 1.9, initEnding, { fromStage: 8, toStage: 9 });
+      }
+    }
+
+    function drawStage8(c) {
+      drawObsidianGrid(c, 0.35);
+      const bx = s8.tx, bw = s8.tw, bh = s8.th, by = s8.ty;
+      const fw = s8.prog * bw;
+      const edgeX = bx + fw;
+      const px = edgeX + 44;
+
+      drawLiquidGauge(c, 0, by, LW, bh, edgeX / LW, stateTime * 1.6, {
+        amp: 11,
+        border: null,
+        bg: C.TRACK
+      });
+
+      c.strokeStyle = C.BORDER;
+      c.lineWidth = 2.5;
+      c.beginPath();
+      c.moveTo(0, by); c.lineTo(LW, by);
+      c.moveTo(0, by + bh); c.lineTo(LW, by + bh);
+      c.stroke();
+
+      const endX = bx + bw;
+      c.strokeStyle = C.GREEN;
+      c.setLineDash([6, 6]);
+      c.beginPath();
+      c.moveTo(endX, by); c.lineTo(endX, by + bh);
+      c.stroke();
+      c.setLineDash([]);
+
+      for (const l of s8.lasers) {
+        if (l.warn > 0) {
+          c.strokeStyle = C.RED;
+          c.setLineDash([8, 6]);
+          c.beginPath(); c.moveTo(0, l.y); c.lineTo(LW, l.y); c.stroke();
+          c.setLineDash([]);
+        } else {
+          c.fillStyle = C.RED;
+          c.fillRect(0, l.y - 8, LW, 16);
+        }
+      }
+
+      for (const b of s8.blocks) {
+        if (b.kind === 'err') {
+          c.fillStyle = '#1C070C';
+          c.fillRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+          c.strokeStyle = C.RED; c.lineWidth = 2;
+          c.strokeRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+          c.fillStyle = C.RED;
+          c.font = `800 12px ${FONT_UI}`;
+          c.textAlign = 'center';
+          c.fillText('ERR', b.x, b.y + 4);
+        } else {
+          c.save();
+          c.translate(b.x, b.y);
+          c.rotate(-stateTime * 8);
+          for (let k = 0; k < 10; k++) {
+            c.rotate(Math.PI / 5);
+            c.strokeStyle = k % 2 === 0 ? C.RED : C.WHITE;
+            c.lineWidth = 2.5;
+            c.beginPath(); c.moveTo(7, 0); c.lineTo(19, 0); c.stroke();
+          }
+          c.restore();
+        }
+      }
+
+      c.fillStyle = C.GREEN;
+      for (const sp of s8.sparks) c.fillRect(sp.x - 2, sp.y - 2, 4, 4);
+      c.fillStyle = C.WHITE;
+      for (const sw of s8.sweats) { c.beginPath(); c.arc(sw.x, sw.y, 2.2, 0, Math.PI * 2); c.fill(); }
+
+      if (!(s8.invuln > 0 && Math.floor(stateTime * 14) % 2 === 0)) {
+        drawGaugePuller(c, edgeX, s8.py, {
+          pulling: s8.pulling,
+          anchorY: s8.py,
+          offset: 44,
+          phase: stateTime * 15
+        });
+      }
+    }
+
+    // =========================================================================
+    // PHASE 9: ENDING (99.9% SILENT FREEZE 3s -> CRT POWER OFF -> 0% RESET)
+    // =========================================================================
+    const ending = { phase: 'HOLD_999', t: 0 };
+
+    function initEnding() {
+      state = 'ENDING';
+      ending.phase = 'HOLD_999';
+      ending.t = 0;
+      globalPct = 99.9;
+      syncUI();
+    }
+
+    function updateEnding(dt) {
+      ending.t += dt;
+      if (ending.phase === 'HOLD_999' && ending.t >= 3.0) {
+        ending.phase = 'CRT_OFF';
+        ending.t = 0;
+        SFX.crtOff();
+      } else if (ending.phase === 'CRT_OFF' && ending.t >= 0.45) {
+        ending.phase = 'DARK';
+        ending.t = 0;
+      } else if (ending.phase === 'DARK' && ending.t >= 1.2) {
+        ending.phase = 'ZERO';
+        ending.t = 0;
+        globalPct = 0;
+        syncUI();
+      }
+    }
+
+    function drawEnding(c) {
+      if (ending.phase === 'HOLD_999') {
+        drawFakeLoading(c, 99.9, true, false);
+      } else if (ending.phase === 'CRT_OFF') {
+        c.fillStyle = C.BLACK;
+        c.fillRect(0, 0, LW, LH);
+        const k = clamp(ending.t / 0.45, 0, 1);
+        if (k < 0.6) {
+          const h = lerp(LH, 4, k / 0.6);
+          c.fillStyle = C.WHITE;
+          c.fillRect(0, LH / 2 - h / 2, LW, h);
+        } else {
+          const w = lerp(LW, 0, (k - 0.6) / 0.4);
+          c.fillStyle = C.WHITE;
+          c.fillRect(LW / 2 - w / 2, LH / 2 - 2, w, 4);
+        }
+      } else if (ending.phase === 'DARK') {
+        c.fillStyle = C.BLACK;
+        c.fillRect(0, 0, LW, LH);
+      } else {
+        drawFakeLoading(c, 0, true, true);
+        c.fillStyle = '#4B6B5A';
+        c.font = `700 13px ${FONT_UI}`;
+        c.textAlign = 'center';
+        c.fillText(`TOTAL TIME ${formatTime(totalTime)} · FAILS ${failCount}`, LW / 2, LH - 84);
+      }
+    }
+
+    // =========================================================================
+    // UI SYNC & DEV CONTROLS
+    // =========================================================================
+    function syncUI() {
+      const playStates = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8'];
+      const showHud = playStates.includes(state);
+      hudLeft.classList.toggle('hidden', !showHud);
+      if (showHud) {
+        stageInteracted = false;
+        stageGuideAlpha = 1;
+      }
+
+      const badges = {
+        S1: '01 · HAMMER CALIBRATION',
+        S2: '02 · 2D BRUSH BRIDGE',
+        S3: '03 · 3D TUNNEL SLIDE',
+        S4: '04 · LIQUID SEESAW BALANCE',
+        S5: '05 · TIMED BLOCK THROW',
+        S6: '06 · 3D 3RD-PERSON RUNNER',
+        S7: '07 · PIPE WORKSHOP',
+        S8: '08 · 2D GAUGE PULL'
+      };
+      if (badges[state]) hudBadge.textContent = badges[state];
+
+      const hints = {
+        S1: 'SPACE / CLICK ON RING TO SHATTER LOCK & HAUL GAUGE',
+        S2: s2.mode === 'DRAW' ? 'DRAG TO DRAW BRIDGE · SPACE TO HAUL ACROSS · R CLEAR' : 'SPACE / ↑ TO JUMP WHILE HAULING GAUGE',
+        S3: 'AUTO FORWARD · ← / → OR A / D ROTATE 360° · DRAG TO STEER · SPACE JUMP',
+        S4: 'HOLD SPACE TO PULL GAUGE · ← / → BALANCE THE SEESAW',
+        S5: s5Tet.mode === 'MISS' ? 'MISSED · CLICK / SPACE / ENTER TO RETRY' : 'CLICK / SPACE ON THE DOTTED TARGET · STACK BLOCKS TO FILL THE GAUGE',
+        S6: 'AUTO RUN · ← / → OR A / D LANES · SPACE JUMP · HOLD ↓ / S TO CROUCH',
+        S7: s7.solved ? 'WATER REACHED THE DESTINATION!' : 'WASD / ARROWS MOVE · E / SPACE TURN VALVE · CLICK A PIPE TO WALK & TURN',
+        S8: 'HOLD → / SPACE TO PULL · ↑ / ↓ DODGE HAZARDS'
+      };
+      if (hints[state]) {
+        hintPill.textContent = hints[state];
+        hintPill.classList.remove('hidden');
+      } else {
+        hintPill.classList.add('hidden');
+      }
+
+      // Contextual buttons
+      stageControls.innerHTML = '';
+      if (state === 'S2') {
+        stageControls.classList.remove('hidden');
+        const btnRun = document.createElement('button');
+        btnRun.className = 'ctrl-btn';
+        btnRun.textContent = s2.mode === 'DRAW' ? 'RUN ▶' : 'DRAW ✎';
+        btnRun.onclick = () => {
+          if (s2.mode === 'DRAW') {
+            rebuildS2Collision();
+            s2.mode = 'RUN';
+            syncUI();
+          } else {
+            resetS2Runner(true);
+          }
+        };
+        const btnClr = document.createElement('button');
+        btnClr.className = 'ctrl-btn secondary';
+        btnClr.textContent = 'CLEAR';
+        btnClr.onclick = () => resetS2Runner(false);
+        stageControls.append(btnRun, btnClr);
+      } else if (state === 'ENDING' && ending.phase === 'ZERO') {
+        stageControls.classList.remove('hidden');
+        const btnAgain = document.createElement('button');
+        btnAgain.className = 'ctrl-btn';
+        btnAgain.textContent = 'RELOAD 0% ↻';
+        btnAgain.onclick = () => initIntro();
+        stageControls.append(btnAgain);
+      } else {
+        stageControls.classList.add('hidden');
+      }
+    }
+
+    devToggle.addEventListener('click', () => {
+      devPanel.classList.toggle('open');
+    });
+
+    btnMute.addEventListener('click', () => {
+      SFX.muted = !SFX.muted;
+      muteLabel.textContent = SFX.muted ? 'OFF' : 'ON';
+    });
+
+    document.querySelectorAll('.dev-item[data-jump]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        SFX.unlock();
+        const target = btn.getAttribute('data-jump');
+        devPanel.classList.remove('open');
+        if (target === 'INTRO') initIntro();
+        else if (target === 'S1') initStage1();
+        else if (target === 'S2') initStage2();
+        else if (target === 'MORPH_S3') { globalPct = 99.45; startTrans('ZOOM_TO_TUNNEL', 1.85, initStage3); }
+        else if (target === 'ROUTE_PREVIEW') { globalPct = 99.38; startTrans('ROUTE_3D', 1.85, initStage2, { fromStage: 1, toStage: 2 }); }
+        else if (target === 'S3') initStage3();
+        else if (target === 'S4') initStage4();
+        else if (target === 'S5') initStage5();
+        else if (target === 'S6') initStage6();
+        else if (target === 'S7') initStage7();
+        else if (target === 'S8') initStage8();
+        else if (target === 'ENDING') initEnding();
+      });
+    });
+
+    // =========================================================================
+    // MAIN GAME LOOP
+    // =========================================================================
+    let lastTs = 0;
+
+    function loop(ts) {
+      const dt = Math.min(0.05, lastTs ? (ts - lastTs) / 1000 : 0.016);
+      lastTs = ts;
+      stateTime += dt;
+      if (stageIntroT > 0) stageIntroT = Math.max(0, stageIntroT - dt);
+      if (stageInteracted) stageGuideAlpha = Math.max(0, stageGuideAlpha - dt * 4.5);
+
+      const playStates = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8'];
+      if (playStates.includes(state)) {
+        totalTime += dt;
+      }
+
+      // Sync funky BGM groove: plays during gameplay & transitions, stays silent during fake loading intro/ending
+      const musicStates = ['REVEAL_3D', 'TRANS', ...playStates];
+      BGM.setActive(musicStates.includes(state) && !SFX.muted);
+
+      // Update
+      if (state === 'INTRO') updateIntro(dt);
+      else if (state === 'REVEAL_3D') updateReveal3D(dt);
+      else if (state === 'TRANS') updateTrans(dt);
+      else if (state === 'S1') updateStage1(dt);
+      else if (state === 'S2') updateStage2(dt);
+      else if (state === 'S3') updateStage3(dt);
+      else if (state === 'S4') updateStage4(dt);
+      else if (state === 'S5') updateStage5(dt);
+      else if (state === 'S6') updateStage6(dt);
+      else if (state === 'S7') updateStage7(dt);
+      else if (state === 'S8') updateStage8(dt);
+      else if (state === 'ENDING') updateEnding(dt);
+
+      // Update HUD text
+      if (playStates.includes(state)) {
+        hudPct.textContent = `${globalPct.toFixed(2)}%`;
+        hudMiniFill.style.width = `${clamp((globalPct - 99.30) / 0.60, 0, 1) * 100}%`;
+        hudStats.textContent = `TIME ${formatTime(totalTime)} · FAIL ${failCount}`;
+      }
+
+      // Render with smooth incoming zoom-settle momentum so transitions never hard-cut
+      const settle = stageIntroT > 0 && playStates.includes(state) ? easeOutExpo(1 - stageIntroT / 0.42) : 1;
+      ctx.save();
+      if (settle < 0.999) {
+        const sc = lerp(1.16, 1.0, settle);
+        ctx.translate(LW / 2, LH / 2);
+        ctx.scale(sc, sc);
+        ctx.translate(-LW / 2, -LH / 2);
+      }
+
+      if (state === 'INTRO') drawFakeLoading(ctx, intro.pct, true, false);
+      else if (state === 'REVEAL_3D') drawReveal3D(ctx);
+      else if (state === 'TRANS') drawTrans(ctx);
+      else if (state === 'S1') drawStage1(ctx);
+      else if (state === 'S2') drawStage2(ctx);
+      else if (state === 'S3') drawStage3(ctx);
+      else if (state === 'S4') drawStage4(ctx);
+      else if (state === 'S5') drawStage5(ctx);
+      else if (state === 'S6') drawStage6(ctx);
+      else if (state === 'S7') drawStage7(ctx);
+      else if (state === 'S8') drawStage8(ctx);
+      else if (state === 'ENDING') drawEnding(ctx);
+
+      ctx.restore();
+
+      drawBottomSpine(ctx);
+      drawGestureGuide(ctx);
+
+      // Clear single-frame inputs
+      for (const k in justPressed) justPressed[k] = false;
+      pointer.justDown = false;
+      pointer.justUp = false;
+
+      requestAnimationFrame(loop);
+    }
+
+    window.onload = function () {
+      if (window.location.hash === '#tetris') initStage5();
+      else if (window.location.hash === '#runner') initStage6();
+      else if (window.location.hash === '#pipes') initStage7();
+      else if (window.location.hash === '#tunnel') initStage3();
+      else initIntro();
+      requestAnimationFrame(loop);
+    };
+  </script>
+</body>
+</html>
