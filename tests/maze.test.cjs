@@ -6,17 +6,18 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 function setup(){
   let clears=0;
   const keys=new Set();
-  const env=vm.createContext({window:{},fx:{fill:0},clamp:(n,a=0,b=1)=>Math.max(a,Math.min(b,n)),
-    horizontal:()=>Number(keys.has('right'))-Number(keys.has('left')),
-    vertical:()=>Number(keys.has('down'))-Number(keys.has('up')),
+  const env=vm.createContext({window:{},canvas:{},document:{pointerLockElement:null},fx:{fill:0},
+    clamp:(n,a=0,b=1)=>Math.max(a,Math.min(b,n)),
+    downKey:(...codes)=>codes.some(code=>keys.has(code)),
     contact:null,note(){},burst(){},finish(){clears++},w:1280,h:720,scale:720/620});
   const run=code=>vm.runInContext(code,env);
-  for(const name of ['motion.js','course.js','transition.js','maze-config.js','maze.js'])
+  for(const name of ['motion.js','course.js','transition.js','maze-config.js','maze.js','maze-view.js'])
     run(fs.readFileSync(path.join(__dirname,'..',name),'utf8'));
   const game=run('mazeGame()'),cfg=env.window.MAZE_CONFIG;
   function tick(seconds,...directions){
     keys.clear();
-    directions.forEach(key=>keys.add(key));
+    const codes={up:'KeyW',down:'KeyS',left:'KeyA',right:'KeyD'};
+    directions.forEach(key=>keys.add(codes[key]||key));
     for(let left=seconds;left>1e-9;left-=1/120)game.update(Math.min(left,1/120));
   }
   return {env,game,cfg,run,tick,clears:()=>clears};
@@ -91,7 +92,7 @@ test('the flat view places the maze entirely inside the unfilled part of the bar
 
 test('a drag moves the player while releasing lets the character stand still',()=>{
   const {env,game,tick}=setup();
-  env.contact={x:0,y:0};game.down(0,0);
+  env.contact={x:-100,y:0};game.down(-100,0,'touch');
   env.contact.y=-120;
   tick(.2);
   assert.ok(game.state.player.z>.5);
@@ -99,4 +100,45 @@ test('a drag moves the player while releasing lets the character stand still',()
   game.up();env.contact=null;
   tick(.2);
   assert.equal(game.state.player.z,z);
+});
+
+test('turning right changes forward movement to the new heading',()=>{
+  const {game,cfg,tick}=setup();
+  tick(1/cfg.speed,'KeyW');
+  tick(Math.PI/2/cfg.turnSpeed,'ArrowRight');
+  assert.ok(Math.abs(game.state.yaw-Math.PI/2)<1e-6);
+  assert.ok(Math.abs(game.state.player.z-1.5)<1e-6);
+  tick(.5/cfg.speed,'KeyW');
+  assert.ok(Math.abs(game.state.player.x-2)<1e-6);
+  assert.ok(Math.abs(game.state.player.z-1.5)<1e-6);
+});
+
+test('the right side of a touch screen turns the view without walking',()=>{
+  const {env,game,tick}=setup();
+  env.contact={x:90,y:0};game.down(90,0,'touch');
+  game.move(150,20);
+  tick(.2);
+  assert.ok(game.state.yaw>0);
+  assert.equal(game.state.player.x,1.5);
+  assert.equal(game.state.player.z,.5);
+});
+
+test('mouse movement turns the view without a click or drag',()=>{
+  const {env,game,tick}=setup();
+  assert.equal(env.contact,null);
+  game.look(110,-25);
+  tick(.1);
+  assert.ok(game.state.yaw>0);
+  assert.ok(game.state.look>0);
+  assert.equal(game.state.player.x,1.5);
+  assert.equal(game.state.player.z,.5);
+});
+
+test('first-person rays see the nearest wall down the entrance and to its side',()=>{
+  const {run}=setup();
+  const front=run('castMazeWall(1.5,.5,0,1)'),right=run('castMazeWall(1.5,.5,1,0)');
+  assert.equal(front.depth,1.5);
+  assert.equal(front.side,false);
+  assert.equal(right.depth,.5);
+  assert.equal(right.side,true);
 });

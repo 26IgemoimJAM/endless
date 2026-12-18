@@ -8,11 +8,11 @@ const mazeExit={x:mazeCols,z:mazeCfg.exitRow+.5};
 const mazeGapLeft=flatBar.edge,mazeGapRight=flatBar.cap-flatBar.inset;
 const mazeFlatScale=(mazeGapRight-mazeGapLeft)/mazeCols;
 const mazeStage={
-  id:'maze',name:'3D 미로 탈출',limit:0,space:'3d',
-  transition:{enter:'reveal',enterBeats:5,enterUntil:3.45,exit:'align',exitBeats:2,gapReward:mazeCfg.gapReward},
+  id:'maze',name:'3D 미로 탈출',limit:mazeCfg.limit,space:'3d',
+  transition:{enter:'reveal',enterBeats:5,enterUntil:3.65,exit:'align',exitBeats:2,gapReward:mazeCfg.gapReward},
   selectSeconds:2.9,
-  anchor:mazeAnchor,create:mazeGame,
-  hint:'방향키, WASD 또는 드래그로 이동하세요. 지나온 길이 게이지 색으로 칠해집니다'
+  anchor:[(mazeGapLeft+mazeGapRight)/2,0,55],create:mazeGame,
+  hint:'1인칭 미로. WASD로 이동하고 마우스로 시점을 돌리세요. 터치는 왼쪽으로 이동, 오른쪽으로 시점을 돌립니다'
 };
 
 function mazeWalkable(x,z){
@@ -55,26 +55,39 @@ function mazeCamera(open){
     }
   };
 }
-function mazeAnchor(){
+function mazeFigure(x,z){
   const camera=mazeCamera(1);
-  const [x,y]=camera.project([mazeStart.x,0,mazeStart.z]);
+  const [px,py]=camera.project([x,0,z]);
   const height=mazeCfg.playerHeight*camera.cell;
-  return [x,y-height/2,height];
+  return [px,py-height/2,height];
 }
 
 function mazeGame(){
-  const {speed,finishPause,paintSeconds,gapReward,fillSeconds}=mazeCfg;
+  const {speed,finishPause,paintSeconds,gapReward,fillSeconds,turnSpeed,lookSensitivity}=mazeCfg;
   const s={player:{...mazeStart},painted:new Map([[mazeCell(mazeCfg.entrance,0),-paintSeconds]]),
-    grip:null,clock:0,walk:0,facing:1,moving:0,fill:0,arrived:0,done:false};
+    grip:null,clock:0,walk:0,facing:1,moving:0,yaw:0,look:0,fill:0,arrived:0,done:false};
+  function look(dx,dy){
+    if(s.arrived||s.done||!Number.isFinite(dx)||!Number.isFinite(dy))return;
+    s.yaw=(s.yaw+dx*lookSensitivity)%(Math.PI*2);
+    s.look=clamp(s.look-dy*lookSensitivity*.32,-.23,.23);
+  }
+  function unlockCursor(){
+    if(document.pointerLockElement===canvas)document.exitPointerLock();
+  }
   function sway(dt){
-    let dx=horizontal(),dz=-vertical();
-    if(s.grip&&contact){
-      dx=(contact.x-s.grip.x)/mazeCfg.dragRadius;
-      dz=(s.grip.y-contact.y)/mazeCfg.dragRadius;
-      if(Math.hypot(dx,dz)<.11)dx=dz=0;
+    const turn=Number(downKey('ArrowRight'))-Number(downKey('ArrowLeft'));
+    if(turn)s.yaw=(s.yaw+turn*turnSpeed*dt)%(Math.PI*2);
+    let side=Number(downKey('KeyD'))-Number(downKey('KeyA'));
+    let forward=Number(downKey('KeyW','ArrowUp'))-Number(downKey('KeyS','ArrowDown'));
+    if(s.grip?.type==='move'&&contact){
+      side=(contact.x-s.grip.x)/mazeCfg.dragRadius;
+      forward=(s.grip.y-contact.y)/mazeCfg.dragRadius;
+      if(Math.hypot(side,forward)<.11)side=forward=0;
     }
-    const magnitude=Math.hypot(dx,dz);
+    const magnitude=Math.hypot(side,forward);
     if(!magnitude){s.moving=0;return}
+    const sin=Math.sin(s.yaw),cos=Math.cos(s.yaw);
+    const dx=cos*side+sin*forward,dz=cos*forward-sin*side;
     const move=speed*dt/Math.max(1,magnitude);
     const {x,z}=s.player;
     let X=x+dx*move,Z=z+dz*move;
@@ -93,13 +106,28 @@ function mazeGame(){
     if(!s.painted.has(cell))s.painted.set(cell,s.clock);
     if(X<mazeExit.x+.24)return;
     s.arrived=finishPause;s.moving=0;
-    const [px,py]=mazeCamera(1).project([X,.22,Z]);
-    burst(px,py,38);
+    unlockCursor();
+    burst(0,-h/scale*.16,26);
     note(392,.22,.09,587);note(587,.28,.08,784,.1);
   }
   return {
-    state:s,
-    down(x,y){s.grip={x,y}},up(){s.grip=null},
+    state:s,look,pause:unlockCursor,timerDone:()=>s.arrived>0||s.done,drawEntryHero:drawMazeEntryHero,
+    down(x,y,pointerType){
+      if(pointerType==='mouse'){
+        if(!s.arrived&&!s.done&&document.pointerLockElement!==canvas){
+          canvas.requestPointerLock?.()?.catch(()=>{});
+        }
+        return;
+      }
+      s.grip={x,y,type:pointerType==='touch'&&x<0?'move':'look'};
+    },
+    move(x,y){
+      const grip=s.grip;
+      if(grip?.type!=='look')return;
+      look(x-grip.x,y-grip.y);
+      Object.assign(grip,{x,y});
+    },
+    up(){s.grip=null},
     update(dt){
       while(dt>0&&!s.done){
         const step=Math.min(dt,1/90);
@@ -108,11 +136,14 @@ function mazeGame(){
           s.arrived=Math.max(0,s.arrived-step);
           s.fill=gapReward*smooth((finishPause-s.arrived)/fillSeconds);
           fx.fill=s.fill;
-          if(!s.arrived){s.done=true;finish()}
+          if(!s.arrived){
+            const [x,y,h]=mazeFigure(s.player.x,s.player.z);
+            heroSpot={x,y,h};s.done=true;finish();
+          }
         }else sway(step);
       }
     },
-    render(view){drawMaze(view,s)}
+    render(view){renderMaze(view,s)}
   };
 }
 
@@ -123,7 +154,7 @@ function drawMazeStrip(left,fill){
   rect(left,-half,cap-left,2*half,29,green,3);
 }
 
-function drawMazeGauge(fill,visibility){
+function drawMazeGauge(fill,visibility,seconds=null){
   const width=Math.min(w*.42,285)/scale,height=18/scale,inset=3/scale;
   const x=-w/(2*scale)+18/scale,y=-h/(2*scale)+21/scale;
   const outerWidth=2*flatBar.cap-2*flatBar.inset;
@@ -132,12 +163,48 @@ function drawMazeGauge(fill,visibility){
   rect(x,y,width,height,height/2,'#05130b');
   rect(x+inset,y+inset,(width-2*inset)*filled,height-2*inset,3,green);
   rect(x,y,width,height,height/2,green,1.5/scale);
+  if(seconds!==null){
+    const badgeWidth=108/scale,badgeHeight=25/scale,top=y+height+7/scale;
+    const ink=seconds<=mazeCfg.timeWarning?coral:mint;
+    rect(x,top,badgeWidth,badgeHeight,8/scale,'#05130bee');
+    caption('남은 시간 '+Math.ceil(seconds)+'초',top+badgeHeight/2,ink,14/scale,x+badgeWidth/2);
+  }
   c.restore();
 }
 
-function mazeRevealAngle(progress){
+function mazeEntryZoom(progress){
   const {revealHold,revealEnd}=mazeCfg;
   return smooth((progress-revealHold)/(revealEnd-revealHold));
+}
+
+// The same figure leaves the previous course, runs along the bar and enters the gap.
+function drawMazeEntryHero(transition){
+  const {at,from,enter}=transition;
+  const takeoff=.32,touchdown=2.08;
+  if(at<takeoff)return;
+  const span=landAt-enter.at,progress=(at-enter.at)/span;
+  const inside=smooth((progress-mazeCfg.revealHold)/.23);
+  const opacity=1-smooth((inside-.59)/.41);
+  if(opacity<=0)return;
+  const ground=-flatBar.half,standing=62;
+  const landX=clamp(from.x-112,-290,78);
+  const flight=clamp((at-takeoff)/(touchdown-takeoff));
+  const runEnds=enter.at+span*mazeCfg.revealHold;
+  const stride=clamp((at-touchdown)/(runEnds-touchdown));
+  const gateX=(mazeGapLeft+mazeGapRight)/2;
+  const runTo=mazeGapLeft-18;
+  const x=at<touchdown?mixAt(from.x,landX,smooth(flight)):
+    mixAt(mixAt(landX,runTo,stride),gateX,inside)*(1-mazeEntryZoom(progress));
+  const landingY=ground-13;
+  const feet=at<touchdown?mixAt(from.y+from.h/2,landingY,flight)-48*Math.sin(Math.PI*flight):
+    mixAt(mixAt(landingY,ground,smooth(stride/.32)),flatBar.half-9,inside);
+  const height=at<touchdown?mixAt(from.h,standing,flight):mixAt(standing,29,inside);
+  c.save();c.globalAlpha*=opacity;
+  pictogram(x,feet,height,{dir:at<touchdown?Math.sign(landX-from.x)||1:1,
+    jump:Math.sin(Math.PI*flight),run:1,phase:at<touchdown?flight*2.2:2.2+stride*23+inside*5,
+    lean:5,stretch:at<touchdown?.16*Math.sin(Math.PI*flight):.24*rebound((at-touchdown)/.24),
+    color:paper,outline:4});
+  c.restore();
 }
 
 // Project the original flat bar onto the slab's front face as the camera turns.
@@ -152,13 +219,56 @@ function drawMazeFront(project,top,bottom,open,fill){
   c.restore();
 }
 
-function drawMaze(view,s){
+function drawMazeEntry(view,s){
+  const zoom=mazeEntryZoom(view.progress);
+  const {cap,half,inset}=flatBar,W=w/scale,H=h/scale;
+  const left=view.bridged?mixAt(-W,-cap,smooth(view.progress/.24)):-cap;
+  if(zoom<1){
+    c.save();
+    c.globalAlpha*=1-smooth((zoom-.35)/.65);
+    drawMazeStrip(left,s.fill);
+    c.restore();
+  }
+  if(!zoom)return;
+  // The gap is the window into the corridor. Its edges move out of frame as we enter.
+  const x=mixAt(mazeGapLeft,-W/2-2,zoom),X=mixAt(mazeGapRight,W/2+2,zoom);
+  const y=mixAt(-half+inset,-H/2-2,zoom),round=mixAt(28,2,zoom);
+  c.save();
+  c.beginPath();c.roundRect(x,y,X-x,-2*y,[2,round,round,2]);c.clip();
+  c.translate((x+X)/2,0);
+  const magnify=mixAt(1.17,1,zoom);
+  c.scale(magnify,magnify);drawMazeEyes(s);
+  c.restore();
+  if(zoom<1){
+    c.save();c.globalAlpha*=1-smooth((zoom-.48)/.52);
+    rect(x,y,X-x,-2*y,[2,round,round,2],green,2);
+    c.restore();
+  }
+  const showHud=smooth((zoom-.68)/.32);
+  if(showHud)drawMazeGauge(s.fill,showHud);
+}
+
+function renderMaze(view,s){
+  if(view.phase==='enter'){drawMazeEntry(view,s);return}
   const leaving=view.phase==='exit',flatTail=.17;
-  const open=leaving?smooth((view.progress-flatTail)/(1-flatTail)):
-    view.phase==='enter'?mazeRevealAngle(view.progress):view.open;
-  const alpha=c.globalAlpha;
+  const open=leaving?smooth((view.progress-flatTail)/(1-flatTail)):1;
+  const eyes=leaving?smooth((view.progress-.72)/.28):1;
+  if(eyes<1)drawMazeExit(view,s,open,flatTail);
+  if(eyes>0){
+    c.save();c.globalAlpha*=eyes;
+    drawMazeEyes(s);
+    if(!leaving)drawMazeControls(s);
+    c.restore();
+  }
+  if(open>.62){
+    const seconds=leaving?null:Math.max(0,limit-elapsed);
+    drawMazeGauge(s.fill,smooth((open-.62)/.38),seconds);
+  }
+}
+
+function drawMazeExit(view,s,open,flatTail){
   if(!open){
-    const settle=leaving?smooth(view.progress/flatTail):smooth(view.progress/.24);
+    const settle=smooth(view.progress/flatTail);
     const left=view.bridged?mixAt(-w/scale,-flatBar.cap,settle):-flatBar.cap;
     drawMazeStrip(left,s.fill);
     return;
@@ -166,7 +276,6 @@ function drawMaze(view,s){
   const camera=mazeCamera(open),{project,depth,cell}=camera;
   const bodies=[];
   const floor=(x,z,X,Z,y=0)=>[[x,y,Z],[X,y,Z],[X,y,z],[x,y,z]].map(project);
-  const emerged=!leaving||view.hero;
   function box(x,X,y,Y,z,Z,palette,edge){
     for(const f of boxFaces(x,X,y,Y,z,Z)){
       const points=f.points.map(project);
@@ -227,7 +336,7 @@ function drawMaze(view,s){
       {top:'#38aa63',side:'#164834',left:'#15432d'},'#43b772');
   });
 
-  if(emerged&&open>.28){
+  if(view.hero&&open>.28){
     const p=s.player,size=mazeCfg.playerHeight*cell;
     body(p.x,p.z,()=>{
       const [x,y]=project([p.x,0,p.z]);
@@ -242,16 +351,4 @@ function drawMaze(view,s){
   bodies.sort((a,b)=>b.depth-a.depth).forEach(o=>o.draw());
   if(open<.94)drawMazeFront(project,barTop,base,open,s.fill);
   c.restore();
-  if(open>.62)drawMazeGauge(s.fill,smooth((open-.62)/.38));
-  if(view.hint&&!leaving){
-    c.save();c.globalAlpha=alpha*view.hint;
-    const compact=w<h;
-    const apronEnd=mazeCamera(1).project([mazeCfg.entrance,-.23,-mazeCfg.apron])[1];
-    const y=compact?apronEnd+62:Math.min(282,h/scale/2-28);
-    const pill=compact?60:42;
-    rect(-240,y-pill/2,480,pill,15,'#061c12');
-    const touch=window.navigator?.maxTouchPoints>0;
-    caption(s.arrived||s.done?'미로 탈출':touch?'드래그로 이동':'방향키 / WASD로 이동',y,mint,compact?30:19);
-    c.restore();
-  }
 }

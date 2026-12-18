@@ -30,7 +30,7 @@ function scene(width,height){
   });
   const run=src=>vm.runInContext(src,env);
   for(const file of ['plumbing-config.js','plumbing.js','motion.js','minigames.js','stage-order.js','course.js','transition.js','runner-config.js','runner.js',
-    'tower-config.js','tower.js','maze-config.js','maze.js','game.js']){
+    'tower-config.js','tower.js','maze-config.js','maze.js','maze-view.js','game.js']){
     run(fs.readFileSync(path.join(__dirname,'..',file),'utf8'));
   }
   return {run,stack,ctx};
@@ -111,8 +111,9 @@ for(const [w,h] of [[1280,720],[390,844]]){
   test('bridge lands on each game character at '+w+'x'+h,()=>{
     const {run,stack}=scene(w,h);
     for(const i of run('stageIds()')){
-      if(i==='runner')continue;
-      const spot=run('destination="'+i+'";prepare(destination);fx.detail=1;playStage();draw(0);heroSpot');
+      if(i==='runner'||i==='maze')continue;
+      run('destination="'+i+'";prepare(destination);fx.detail=1;playStage()');
+      const spot=run('draw(0);heroSpot');
       const [x,y,height]=run('landing()');
       assert.ok(spot,'missing hero in '+i);
       assert.ok(Math.hypot(spot.x-x,spot.y-y)<4,'position in '+i+' '+JSON.stringify(spot));
@@ -121,6 +122,34 @@ for(const [w,h] of [[1280,720],[390,844]]){
     }
   });
 }
+
+test('entering the maze does not draw the overhead character before first-person play',()=>{
+  const {run,stack}=scene(1280,720);
+  const spot=run(`destination='maze';prepare(destination);
+    mini.render(courseView('enter',.97,landAt,{hero:1,hint:.6}));
+    heroSpot`);
+  assert.equal(spot,null);
+  assert.equal(stack.length,0);
+});
+
+test('the maze clock starts at play and freezes when the player crosses the exit',()=>{
+  const {run}=scene(1280,720);
+  assert.equal(run("destination='maze';prepare(destination);update(1);elapsed"),0);
+  assert.ok(run('playStage();limit')>0);
+  run(`elapsed=limit-.08;mini.state.player.x=mazeExit.x+.22;
+    mini.state.player.z=mazeExit.z;held.add('KeyD');update(.03)`);
+  assert.ok(run('mini.state.arrived')>0);
+  const reachedAt=run('elapsed');
+  assert.equal(run('update(.25);elapsed'),reachedAt);
+  assert.equal(run('mode'),'maze');
+  assert.ok(run('mini.state.fill')>0);
+});
+
+test('the maze enters the usual game-over state when time runs out before escaping',()=>{
+  const {run}=scene(1280,720);
+  run("prepare('maze');playStage();elapsed=limit-.02;update(.03)");
+  assert.equal(run('mode'),'lost');
+});
 
 for(const dodge of [true,false]){
   test('runner obstacle fades after '+(dodge?'a dodge':'knockback'),()=>{

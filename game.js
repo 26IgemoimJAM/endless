@@ -405,6 +405,7 @@ function orbit(t){
   c.restore();
 }
 function drawBridge(){
+  if(bridge.course?.drawEntryHero){bridge.course.drawEntryHero(bridge);return}
   const t=bridge.at;
   if(t<.32||t>=3.4)return;
   const fade=bridge.enter?.camera?1-smooth((t-2.14)/.38):1;
@@ -552,6 +553,7 @@ function advanceBridge(){
 function fail(){
   state('lost');drag=null;
   clearControls();
+  mini?.pause?.();
   note(247,.64,.13,42,0,'triangle');
   canvas.setAttribute('aria-label','게임 오버. 클릭해서 처음부터 시작');
   gsap.to(fx,{loss:1,duration:.48,ease:'power2.out',onComplete:()=>state('over')});
@@ -876,7 +878,7 @@ function update(dt){
     return;
   }
   if(stage!=='ready'&&!['lost','over','retry'].includes(mode))music();
-  if(playing()||mode==='fall'){
+  if((playing()||mode==='fall')&&!mini?.timerDone?.()){
     elapsed+=dt;
     if(limit&&elapsed>=limit)return fail();
   }
@@ -891,7 +893,7 @@ function update(dt){
 }
 
 function drawTimer(y){
-  if(!limit||bridge)return;
+  if(!limit||bridge||y===undefined)return;
   const left=clamp(1-elapsed/limit);
   line(-150,y,150,y,'#09371d',4);
   line(-150,y,-150+300*left,y,green,4);
@@ -979,7 +981,7 @@ canvas.onpointerdown=e=>{
   if(miniActive()){
     canvas.setPointerCapture(e.pointerId);
     contact={x,y,id:e.pointerId};
-    mini.down?.(x,y);
+    mini.down?.(x,y,e.pointerType);
     return;
   }
   if(mode==='over')return retry();
@@ -1013,6 +1015,10 @@ canvas.onpointerdown=e=>{
 };
 function move(e){
   if(menuOpen)return;
+  if(e.pointerType==='mouse'&&miniActive()&&mini.look){
+    mini.look(e.movementX,e.movementY);
+    return;
+  }
   const [x,y]=point(e);
   if(miniActive()&&contact?.id===e.pointerId){
     contact.x=x;contact.y=y;
@@ -1084,7 +1090,7 @@ function syncPause(){
   clearControls();
   if(drag)release({pointerId:drag.id});
   lastAudioTime=null;
-  if(document.hidden||menuOpen){gsap.globalTimeline.pause();audio?.suspend()}
+  if(document.hidden||menuOpen){mini?.pause?.();gsap.globalTimeline.pause();audio?.suspend()}
   else{gsap.globalTimeline.resume();audio?.resume()}
 }
 document.addEventListener('visibilitychange',syncPause);
