@@ -4,15 +4,15 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 
 // Run the same input handlers and physics without a browser or an audio clock.
 function setup(mode){
-  const env=vm.createContext({window:{},mode,fx:{fill:0},elapsed:0,rate:1.5,
-    clamp:(v,a=0,b=1)=>Math.max(a,Math.min(v,b)),burst(){},done:false,
+  const env=vm.createContext({window:{},mode,fx:{fill:0},elapsed:0,rate:1.5,portrait:false,tau:2*Math.PI,
+    clamp:(v,a=0,b=1)=>Math.max(a,Math.min(v,b)),mixAt:(a,b,t)=>a+(b-a)*t,burst(){},note(){},done:false,
     finish(){env.done=true}});
   const run=src=>vm.runInContext(src,env);
   for(const name of ['plumbing-config.js','plumbing.js','minigames.js']){
     run(fs.readFileSync(path.join(__dirname,'..',name),'utf8'));
   }
   run('Math.random=()=>.5');
-  const game=run('extraStages.find(s=>s.id===mode).create()');
+  const game=run('const stage=extraStages.find(s=>s.id===mode); fx.fill=stage.fill||0; stage.create()');
   function advance(seconds){
     for(let i=0;i<Math.round(120*seconds)&&!env.done;i++){
       env.elapsed+=1/120;
@@ -22,20 +22,40 @@ function setup(mode){
   return {env,game,advance,run};
 }
 
-test('hammer accepts either cue and a miss preserves completed hits',()=>{
-  const {env,game,advance}=setup('hammer');
-  // First hit uses the slider before the shrinking ring reaches the band.
-  advance(.35/(.88*Math.sqrt(env.rate)));
+test('hammer requires alignment and fills one cell after each successful swing',()=>{
+  const {env,game,advance,run}=setup('hammer');
+  const {swing,impact,blocks,end,patrolPeriod}=run('hammerShaft');
+  const start=env.fx.fill;
+  const swingFrames=Math.ceil(swing*120);
+  let travel=0;
+
+  // The lift starts above the first target. Swinging there cannot break it.
   game.down();
-  assert.equal(env.fx.fill,.225);
-  advance(.17);
-  game.key('Space');
-  assert.equal(env.fx.fill,.225);
-  for(let count=1;count<4;count++){
-    advance(43/(64+count*9)/Math.sqrt(env.rate));
-    game.key('Enter');
+  advance(swingFrames/120);
+  travel+=swingFrames/120-swing;
+  assert.equal(env.fx.fill,start);
+
+  for(let row=0;row<blocks;row++){
+    const target=run(`hammerRow(${row})`);
+    let frames=0;
+    while(Math.abs(run(`hammerPatrolY(${travel})`)-target)>4&&frames<120*patrolPeriod){
+      frames++;
+      advance(1/120);
+      travel+=1/120;
+    }
+    assert.ok(frames<120*patrolPeriod);
+    const previous=env.fx.fill,goal=row===blocks-1?end:start+(end-start)*(row+1)/blocks;
+    if(row===0)game.down();else game.key(row===1?'Enter':'Space');
+    game.key('Space');
+    const impactFrames=Math.ceil(120*(impact+.12));
+    advance(impactFrames/120);
+    assert.ok(env.fx.fill>previous&&env.fx.fill<goal);
+    assert.equal(env.done,false);
+    advance((swingFrames-impactFrames)/120);
+    travel+=swingFrames/120-swing;
+    assert.equal(env.fx.fill,goal);
+    assert.equal(env.done,row===blocks-1);
   }
-  assert.ok(env.done);
 });
 
 test('a fall preserves the first stroke so another stroke can complete the route',()=>{

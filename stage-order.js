@@ -4,7 +4,7 @@
 // entries can be moved, removed or repeated between the lists without other edits.
 const stageOrder={
   // Played once from the first loading bar. Keep at least one flat game at the front.
-  once:['pull','drop','lights','arrows','timing','hammer','path','balance','pipes','tow'],
+  once:['pull','drop','lights','arrows','hammer','path','balance','pipes','tow'],
   // Repeated forever afterwards.
   loop:['runner','tower']
 };

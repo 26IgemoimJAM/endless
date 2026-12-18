@@ -145,11 +145,11 @@ for(const dodge of [true,false]){
   });
 }
 
-test('all ten flat games lead to an endless loop of 3D games',()=>{
+test('the arrow game leads to the hammer and nine flat games lead to an endless loop of 3D games',()=>{
   const {run,stack}=scene(1280,720);
   const seen=[run('firstStage()')];
-  while(seen.length<15)seen.push(run('nextStage("'+seen.at(-1)+'")'));
-  assert.deepEqual(seen,['pull','drop','lights','arrows','timing','hammer','path','balance','pipes','tow',
+  while(seen.length<14)seen.push(run('nextStage("'+seen.at(-1)+'")'));
+  assert.deepEqual(seen,['pull','drop','lights','arrows','hammer','path','balance','pipes','tow',
     'runner','tower','runner','tower','runner']);
   run('prepare("runner");fx.detail=1;playStage();draw(0)');
   assert.equal(run('mode'),'runner');
@@ -157,11 +157,11 @@ test('all ten flat games lead to an endless loop of 3D games',()=>{
 });
 test('games can be reordered by id alone, and a 3D game may lead back to a flat one',()=>{
   const {run,stack}=scene(1280,720);
-  run("stageOrder.once=['timing','tower','pull'];stageOrder.loop=['runner']");
-  assert.deepEqual([...run('stageIds()')],['timing','tower','pull','runner']);
-  assert.deepEqual(['timing','tower','pull','runner'].map(id=>run('nextStage("'+id+'")')),
+  run("stageOrder.once=['hammer','tower','pull'];stageOrder.loop=['runner']");
+  assert.deepEqual([...run('stageIds()')],['hammer','tower','pull','runner']);
+  assert.deepEqual(['hammer','tower','pull','runner'].map(id=>run('nextStage("'+id+'")')),
     ['tower','pull','runner','runner']);
-  for(const [from,to] of [['timing','tower'],['tower','pull'],['pull','runner'],['runner','runner'],['runner','tower']]){
+  for(const [from,to] of [['hammer','tower'],['tower','pull'],['pull','runner'],['runner','runner'],['runner','tower']]){
     run(`stage=destination='${from}';prepare(stage);fx.detail=1;playStage();draw(0);destination='${to}';state('change');
       bridge={at:0,beat:1,remaining:1,completed:1,from:heroSpot||{x:0,y:0,h:70},
         ...planTransition(stages[stage],stages[destination])}`);

@@ -41,7 +41,7 @@ let audio,output,muted=false;
 let epoch=0,step=0,bridge=null;
 let round=0,bpm=96,rate=1;
 let time=0,mode='load',stage='ready',elapsed=0,limit=0;
-// The first five games keep their state in this file; setup() resets it.
+// The first four games keep their state in this file; setup() resets it.
 const boardStages=[
   {id:'pull',name:'줄 당기기',limit:6,fill:.16,foldAt:.72,timerY:-102,anchor:[-132,0,72],
     draw:()=>rope(),hint:'초록색 밧줄을 잡고 오른쪽으로 당기세요'},
@@ -50,9 +50,7 @@ const boardStages=[
   {id:'lights',name:'전구 켜기',limit:17,timerY:237,anchor:[-36,141,76],
     setup:()=>prepareLamps(),draw:()=>lamps(),hint:'누른 전구와 양옆이 반전됩니다. 모두 켜세요'},
   {id:'arrows',name:'화살표 따라 누르기',limit:10,anchor:()=>[cellX(0),-88,84],
-    setup:()=>prepareRow(true),draw:()=>drawRow(),hint:'왼쪽부터 순서대로 방향키나 화면 아래 화살표를 누르세요'},
-  {id:'timing',name:'타이밍 맞추기',limit:16,timerY:264,anchor:()=>[cellX(0),-travel,64],
-    setup:()=>prepareRow(false),draw:()=>drawRow(),hint:'움직이는 칸이 점선과 겹치면 클릭하거나 스페이스를 누르세요'}
+    setup:()=>prepareRow(),draw:()=>drawRow(),hint:'왼쪽부터 순서대로 방향키나 화면 아래 화살표를 누르세요'}
 ];
 // Look games up by id. stage-order.js decides when each one is played.
 const stages=Object.fromEntries([
@@ -63,7 +61,7 @@ for(const id of stageIds())if(!stages[id])throw new Error('Unknown game in stage
 let mini=null;
 const playing=()=>stage!=='ready'&&mode===stage;
 const miniActive=()=>mini&&playing();
-const initial={fill:0,depth:0,open:0,vertical:0,detail:0,separation:0,dive:0,loss:0,impact:0};
+const initial={fill:0,depth:0,open:0,vertical:0,detail:0,separation:0,dive:0,loss:0,impact:0,hammerTurn:0};
 const fx={...initial};
 let destination=firstStage();
 const cells=7;
@@ -162,18 +160,46 @@ function zoomTrails(x,reach,phase,power){
   c.restore();
 }
 
+// The shaft uses the same fill coordinates as the horizontal bar. Positive
+// rotation sends the fill edge downward while the already filled end stays above it.
+function hammerLiquid(start,end,y,height,radius,shaft){
+  c.save();
+  c.beginPath();c.roundRect(start,y,end-start,height,radius);c.clip();
+  const wave=(1.1+5*fx.impact)*shaft;
+  const surface=t=>end-2*wave+wave*(Math.sin(t*tau-time*10)+.55*Math.sin(2*t*tau+time*14));
+  const ink=c.createLinearGradient(0,y,0,y+height);
+  ink.addColorStop(0,green);ink.addColorStop(.24,'#89ffa5');
+  ink.addColorStop(.53,green);ink.addColorStop(1,'#17b450');
+  c.beginPath();c.moveTo(start,y);
+  for(let j=0;j<=24;j++)c.lineTo(surface(j/24),y+height*j/24);
+  c.lineTo(start,y+height);c.closePath();c.fillStyle=green;c.fill();
+  c.globalAlpha*=shaft;
+  c.fillStyle=ink;c.fill();c.clip();
+  const reach=end-start;
+  for(let i=0;i<11;i++){
+    const px=end-((time*(.24+(i%3)*.05)+i*.371)%1)*reach;
+    const py=y+height*(.15+.7*((i*.439)%1));
+    circle(px,py+(2+fx.impact*4)*Math.sin(time*3+i),1.4+(i%4)*.56,'#eaffef75');
+  }
+  c.beginPath();
+  for(let j=0;j<=24;j++)c.lineTo(surface(j/24)-1,y+height*j/24);
+  c.lineWidth=2.6+2*fx.impact;c.strokeStyle=mint;c.stroke();
+  c.restore();
+}
 function track(){
   const turn=bridge?.stands?clamp((bridge.at-2)/(bridge.enter.at-2)):0;
   const roll=turn*turn*(3-2*turn);
   const p=fx.dive, u=unit/scale;
   const mix=(a,b)=>a+(b-a)*p;
   const v=mix(fx.vertical,stages[destination].upright?1:0);
+  const shaft=stage==='hammer'?1-fx.hammerTurn:destination==='hammer'?p:0;
+  const z=shaft?hammerScale():1;
   const opened=mix(fx.open,1);
   const d=fx.depth*(1-p);
-  const length=(642+158*opened)*(1-v)+410*u*v;
-  const height=(48+36*opened)*(1-v)+170*u*v;
-  const radius=((4+38*opened)*(1-v)+12*u*v)*(1-roll);
-  const inset=7-2*opened;
+  const length=mixAt((642+158*opened)*(1-v)+410*u*v,hammerShaft.length*z,shaft);
+  const height=mixAt((48+36*opened)*(1-v)+170*u*v,hammerShaft.width*z,shaft);
+  const radius=mixAt((4+38*opened)*(1-v)+12*u*v,11*z,shaft)*(1-roll);
+  const inset=mixAt(7-2*opened,hammerShaft.inset*z,shaft);
   const inside=length-2*inset;
   const end=length/2, top=-height/2;
   const remaining=mix(1-fx.fill,1-initialFill(destination));
@@ -181,15 +207,15 @@ function track(){
 
   // Extend the already loaded portion out of view instead of drawing another bar.
   const reach=Math.hypot(w,h)/scale+length;
-  const shown=length+Math.min(reach,fx.open*reach+inside*9*p);
+  const shown=length+Math.min(reach,fx.open*reach+inside*9*p)*clamp(1-1.4*shaft)**3;
   const left=end-shown;
   const phase=bridge?clamp((bridge.at-1)/2):0;
   const emphasis=phase>0&&phase<1?Math.sin(Math.PI*phase)*(1-roll):0;
   const push=emphasis*emphasis;
   const thickness=1-.4*emphasis+.88*push;
   c.save();
-  c.translate(0,43*u*v);
-  c.rotate(-Math.PI/2*(v+roll)-d*.18);
+  c.translate(hammerShaft.x*z*shaft,43*u*v+hammerShaft.y*z*shaft);
+  c.rotate(Math.PI/2*(shaft-v-roll)-d*.18);
   c.transform(1+.12*d,0,.24*d,1+.08*d,0,0);
   if(push||roll){
     // Follow the last division into the gap, keeping the rounded cap in shot.
@@ -228,7 +254,8 @@ function track(){
   const fillWidth=boundary-left-inset;
   if(fillWidth>0){
     const r=Math.max(0,radius-inset);
-    rect(left+inset,top+inset,fillWidth,height-2*inset,[r,0,0,r],green);
+    if(shaft)hammerLiquid(left+inset,boundary,top+inset,height-2*inset,r,shaft);
+    else rect(left+inset,top+inset,fillWidth,height-2*inset,[r,0,0,r],green);
     if(emphasis){
       c.globalAlpha*=emphasis;
       const shine=c.createLinearGradient(boundary-112,0,boundary,0);
@@ -242,9 +269,9 @@ function track(){
 
   c.restore();
   // As the camera follows the filled edge, minor divisions become major ones.
-  if(opened>0){
+  if(opened>0&&shaft<1){
     c.save();
-    c.globalAlpha*=opened*(1-roll);
+    c.globalAlpha*=opened*(1-roll)*(1-shaft);
     const base=-top*thickness+5;
     const spacing=inside*(1+9*p)/10;
     function divisions(step,alpha,size){
@@ -430,7 +457,7 @@ function prepare(id,prepared){
   stageLabel.textContent=game.name;
   clearControls();
   Object.assign(fx,{vertical:game.upright?1:0,open:1,depth:0,dive:0,fill:initialFill(id),
-    separation:0,detail:0,impact:0});
+    separation:0,detail:0,impact:0,hammerTurn:0});
   mini=prepared||game.create?.()||null;
   drag=null;pull=.16;placed=0;phase=0;fall=0;block=-2;aligned=false;
   game.setup?.();
@@ -454,7 +481,7 @@ function selectStage(id){
   stageAnimation?.kill();
   bridge?.tl.kill();
   bridge=null;
-  gsap.killTweensOf([fx,row]);
+  gsap.killTweensOf(fx);
   Object.assign(fx,initial);
   destination=id;
   hover=-1;sparks=[];limit=0;
@@ -490,6 +517,9 @@ function finish(){
     tl.to(fx,{fill:.9,duration:.76,ease:'power2.inOut'},.12);
   }
   const foldAt=stages[stage].foldAt??.26;
+  if(stage==='hammer'){
+    tl.to(fx,{hammerTurn:1,duration:.82,ease:'power2.inOut'},.18);
+  }
   tl.to(fx,{detail:0,duration:1-foldAt,ease:'power2.in'},foldAt)
     .to(fx,{dive:bridge.stands ? .3 : 1,duration:bridge.stands?1:2,ease:'power2.inOut'},1);
 }
@@ -522,7 +552,7 @@ function fail(){
 }
 function retry(){
   state('retry');
-  gsap.to(fx,{loss:0,detail:0,fill:0,open:0,vertical:0,duration:.45,ease:'power2.inOut',onComplete:start});
+  gsap.to(fx,{loss:0,detail:0,fill:0,open:0,vertical:0,hammerTurn:1,duration:.45,ease:'power2.inOut',onComplete:start});
 }
 function retryIcon(){
   c.save();c.globalAlpha=fx.loss;
@@ -704,15 +734,14 @@ function lamps(){
     arms:Math.abs(pos-lx)<20?[[-24,-81,-20,-106],[24,-87,11,-121]]:null});
 }
 // Seven equal slots fill the first 90% of the visible interval.
-const pitch=790*.9/cells, travel=178;
+const pitch=790*.9/cells;
 const cellX=i=>-395+(i+.5)*pitch;
 const arrowCodes=['ArrowLeft','ArrowUp','ArrowDown','ArrowRight'];
 const keyX=i=>(i-1.5)*128;
 const keyY=204;
 const row={};
-function prepareRow(withKeys){
-  Object.assign(row,{keys:[],lastKey:-1,pressed:-1,miss:-1,y:-travel,start:0,spawn:-1,hop:-1,from:cellX(0)});
-  if(!withKeys)return;
+function prepareRow(){
+  Object.assign(row,{lastKey:-1,pressed:-1,miss:-1,hop:-1,from:cellX(0)});
   // Include each direction at least once, with a fresh order every time.
   row.keys=[0,1,2,3];
   while(row.keys.length<cells)row.keys.push(Math.floor(Math.random()*4));
@@ -733,7 +762,7 @@ function arrowRunnerX(){
   return mixAt(row.from,cellX(Math.min(placed,cells-1)),easeOut((time-row.hop)*rate/.25));
 }
 function fillCell(){
-  if(stage==='arrows')row.from=arrowRunnerX();
+  row.from=arrowRunnerX();
   const i=placed++;
   row.hop=time;
   row.miss=-1;
@@ -746,25 +775,6 @@ function pressArrow(i){
   row.lastKey=i;row.pressed=time;
   if(i!==row.keys[placed])return missCell();
   fillCell();
-}
-function inTarget(){
-  return Math.abs(row.y)<=38;
-}
-function cellHeight(beat){
-  return (placed%2?1:-1)*travel*Math.cos((beat-row.start)*Math.PI/4);
-}
-function lockCell(){
-  if(time-row.miss<.23)return;
-  if(!inTarget())return missCell();
-  // Cross the centre on even beats, including after a missed pass.
-  row.start=2*Math.round((time-epoch)*bpm/120);
-  state('snap');
-  gsap.to(row,{y:0,duration:.15/rate,ease:'power3.out',onComplete(){
-    state('timing');
-    fillCell();
-    row.y=placed%2?travel:-travel;
-    row.spawn=time;
-  }});
 }
 function arrowIcon(i,x,y,size,color){
   c.save();
@@ -789,65 +799,13 @@ function drawKeys(){
     arrowIcon(i,x,y,size,down?'black':match?paper:'#7ac795');
   });
 }
-function movingCell(x,miss){
-  const y=row.y,ok=inTarget();
-  const tint=miss?'#ff806c':ok?green:mint;
-  c.save();
-  c.translate(x,0);
-  const dist=Math.abs(y),heat=1-clamp(dist/100);
-  for(const side of [-1,1]){
-    for(let i=1;i<=9;i++){
-      const yy=side*(48+18*i);
-      const close=Math.max(0,1-Math.abs(yy-y)/52);
-      for(const dx of [-1,1]){
-        const a=dx*55;
-        line(a,yy,a+dx*(5+close*11),yy,close>.4?mint:'#155432',2);
-      }
-    }
-    chevrons(0,side*(100+6*beatKick()),-side*Math.PI/2,8,'#2e9350',2);
-  }
-  c.setLineDash([4,8]);
-  for(const side of [-1,1])line(0,side*48,0,side*(travel+38),'#267749',2);
-  c.setLineDash([7,5]);
-  rect(-47,-34,94,68,6,tint,2.5);
-  c.setLineDash([]);
-  brackets(0,0,120+15*(1-heat),94+20*(1-heat),ok?paper:green,16);
-  if(mode==='timing'){
-    const beat=(time-epoch)*bpm/60;
-    for(let j=3;j>0;j--){
-      if(beat-row.start>j*.12){
-        const past=cellHeight(beat-j*.12);
-        rect(-47,past-35,94,70,6,'#40ff7038',2);
-      }
-    }
-  }
-  const hop=clamp((time-row.spawn)*rate/.31);
-  c.save();c.translate(0,y);
-  const pop=easeOut(hop*1.3);
-  c.scale(pop,pop);
-  rect(-49,-37,98,74,6,tint);
-  for(const side of [-1,1])for(let j=-1;j<2;j++)
-    rect(side*38-4,j*7,8,2,1,'#156437');
-  c.restore();
-  if(hop<1){
-    // The rider leaves the locked tile and meets the next moving one.
-    const x=-pitch*(1-hop),feet=32+y*hop-38*4*hop*(1-hop);
-    streaks(x-14,feet-32,48,28,mint,time*4);
-    hero(x,feet,64,{run:1,jump:1,phase:Math.PI*hop,stretch:leapShape(hop),outline:5});
-  }else{
-    const settle=rebound(((time-row.spawn)*rate-.31)/.31);
-    hero(0,y+32,64,{color:'#00180b',stretch:Math.min(.04,.31*settle-.16*heat),bounce:.32,lean:-y/24,
-      arms:[[-16,-49,-34,-65+y/12],[18,-52,34,-63+y/12]]});
-  }
-  c.restore();
-}
 function drawRow(){
-  const arrows=stage==='arrows', s=fx.detail;
+  const s=fx.detail;
   const miss=time-row.miss<.2;
   const pulse=beatKick();
   c.save();
   if(mode==='opening'){
-    c.translate(cellX(0)*(1-s),(arrows?-88:-travel)*(1-s));
+    c.translate(cellX(0)*(1-s),-88*(1-s));
     c.scale(s,s);
   }
   for(let i=0;i<cells;i++){
@@ -862,18 +820,14 @@ function drawRow(){
     }
     const color=active&&miss?'#ff806c':mint;
     rect(-49,-37,98,74,5,done?green:active?'#124728':'#062815');
-    if(arrows){
-      if(active){
-        rect(-47,-35,94,70,5,color,3);
-        brackets(0,0,105+pulse*5,89+pulse*5,color,12);
-      }
-      arrowIcon(row.keys[i],0,0,active?22+3*pulse:17,done?'black':active?paper:'#59bb78');
-    }else if(done){
-      c.lineCap='round';line(-13,0,-4,9,'black',5);line(-4,9,14,-10,'black',5);
+    if(active){
+      rect(-47,-35,94,70,5,color,3);
+      brackets(0,0,105+pulse*5,89+pulse*5,color,12);
     }
+    arrowIcon(row.keys[i],0,0,active?22+3*pulse:17,done?'black':active?paper:'#59bb78');
     c.restore();
   }
-  if(arrows&&placed<cells){
+  if(placed<cells){
     drawKeys();
     const age=(time-row.hop)*rate,t=clamp(age/.25);
     const x=arrowRunnerX(),hop=4*t*(1-t);
@@ -889,17 +843,8 @@ function drawRow(){
     arrowIcon(3,-4,0,30+pulse*2,tone);
     c.restore();
   }
-  if(!arrows&&placed<cells){
-    const tx=placed<4?186:-200;
-    caption('점선에 맞춰 클릭',-134,mint,21,tx);
-    for(const d of [-1,1])chevrons(tx+125*d,-134,d>0?Math.PI:0,7,green,2);
-  }
   caption(String(Math.min(placed+1,cells)).padStart(2,'0'),0,mint,24,355);
-  if(!arrows&&placed<cells)movingCell(cellX(placed),miss);
-  if(placed===cells){
-    if(arrows)hero(arrowRunnerX(),-46,84,{run:1});
-    else hero(cellX(cells-1),32,64,{color:'black',crouch:10});
-  }
+  if(placed===cells)hero(arrowRunnerX(),-46,84,{run:1});
   c.restore();
 }
 function drop(){
@@ -930,7 +875,6 @@ function update(dt){
     if(limit&&elapsed>=limit)return fail();
   }
   if(miniActive())mini.update(dt);
-  if(mode==='timing')row.y=cellHeight((time-epoch)*bpm/60);
   if(mode==='drop'){
     phase+=dt*rate*.84*(2.3+.09*placed);
     const target=pieces[placed].x;
@@ -968,7 +912,7 @@ function drawFlat(active){
   active.draw?.();
   if(mini){
     c.save();
-    if(bridge||mode==='opening'){
+    if(mode==='opening'||bridge&&stage!=='hammer'){
       const [x,y]=mode==='opening'?anchorOf(active):[316,0];
       const s=fx.detail;
       c.translate(x*(1-s),y*(1-s));
@@ -977,7 +921,7 @@ function drawFlat(active){
     mini.draw();
     c.restore();
   }
-  drawTimer(active.timerY??276);
+  drawTimer(stage==='hammer'?260*hammerScale():active.timerY??276);
 }
 
 function draw(dt){
@@ -1040,7 +984,6 @@ canvas.onpointerdown=e=>{
     canvas.style.cursor='grabbing';
     note(270);
   }else if(mode==='drop')drop();
-  else if(mode==='timing')lockCell();
   else if(mode==='arrows'){
     const i=keyAt(x,y);
     if(i!==-1)pressArrow(i);
@@ -1122,7 +1065,6 @@ window.addEventListener('keydown',e=>{
   if(e.code==='Space'||e.code==='Enter'){
     if(mode==='ready')canvas.onpointerdown({isPrimary:true,button:0});
     else if(mode==='drop')drop();
-    else if(mode==='timing')lockCell();
     else if(mode==='over')retry();
   }
 });

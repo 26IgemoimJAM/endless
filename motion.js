@@ -27,7 +27,7 @@ function bridgeStretch(t){
 }
 
 function pictogram(x,y,height,pose={}){
-  const {dir=1,color=paper,run=0,phase=0,jump=0,lean=0,crouch=0,arms,outline=0}=pose;
+  const {dir=1,color=paper,run=0,phase=0,jump=0,lean=0,crouch=0,stance=0,arms,outline=0}=pose;
   const stride=Math.cos(phase),lift=Math.sin(phase);
   const stretch=clamp(pose.stretch??0,-.42,.4);
   // Widen the silhouette as the spine shortens. Only the body deforms;
@@ -41,9 +41,9 @@ function pictogram(x,y,height,pose={}){
   for(const side of [-1,1]){
     const reach=stride*side,forward=(reach+1)/2;
     const swing=Math.max(0,-side*lift);
-    const kneeX=mixAt(10*side+crouch*.65,-4+forward*18+19*swing,run)+side*(wide-1)*13;
+    const kneeX=mixAt((10+stance*.52)*side+crouch*.65,-4+forward*18+19*swing,run)+side*(wide-1)*13;
     const kneeY=mixAt(-23+crouch*.48,-22-6*forward-12*swing,run)-14*stretch;
-    const footX=mixAt(side*16,reach*25-10*swing,run);
+    const footX=mixAt(side*(16+stance),reach*25-10*swing,run);
     const footY=-6*limbScale-run*(Math.max(0,-reach)*15+14*swing+jump*5);
     legs.push([hip,[kneeX,kneeY],[footX,footY]]);
     if(arms){
