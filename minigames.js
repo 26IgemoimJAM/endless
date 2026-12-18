@@ -22,77 +22,198 @@ function caption(text,y,color=mint,size=23,x=0){
 function ring(x,y,r,color,width=2){
   c.beginPath();c.arc(x,y,r,0,tau);c.strokeStyle=color;c.lineWidth=width;c.stroke();
 }
-function hammerGame(){
-  let count=0, needle=.15, direction=1, zone, radius=96, swing=0, result='';
-  function aim(){
-    zone=.15+Math.random()*.7;
-    radius=96;
+const hammerShaft={x:38,y:-17,length:432,width:124,inset:5,blocks:4,
+  start:.065,end:.9,heroX:-105,heroHeight:84,impact:.24,flow:.37,swing:.78,
+  patrolPeriod:3.45,patrolMargin:37,hitWindow:25};
+const hammerInside=hammerShaft.length-2*hammerShaft.inset;
+const hammerCell=hammerInside*(hammerShaft.end-hammerShaft.start)/hammerShaft.blocks;
+const hammerScale=()=>portrait?Math.min(1.68,w/scale/540,(h/scale-60)/546):1;
+const hammerRow=i=>hammerShaft.y-hammerInside/2+hammerInside*hammerShaft.start+hammerCell*(i+.5);
+const hammerPatrolTop=hammerRow(0)-hammerShaft.patrolMargin;
+const hammerPatrolBottom=hammerRow(hammerShaft.blocks-1)+hammerShaft.patrolMargin;
+// The lift eases into each turnaround and keeps the same cycle at any frame rate.
+const hammerPatrolY=t=>mixAt(hammerPatrolTop,hammerPatrolBottom,.5-.5*Math.cos(t*tau/hammerShaft.patrolPeriod));
+const hammerAnchor=()=>[hammerShaft.heroX,hammerPatrolTop+3,hammerShaft.heroHeight].map(v=>v*hammerScale());
+
+// Pose values are grip x/y, handle angle, torso lean, dip, then both elbow x/y pairs.
+const hammerReady=[-39,-72,-1.05,-3,2,-34,-52,-9,-52];
+const hammerFollow=[51,-68,-.62,15,1,27,-56,37,-69];
+const hammerPoses=[
+  [0,hammerReady],
+  [.105,[-48,-76,-1.13,-13,5,-38,-56,-17,-50]],
+  [.172,[-13,-52,.13,-5,6,-28,-52,3,-50]],
+  [hammerShaft.impact,[42,-53,.02,16,6,21,-47,30,-59]],
+  [.39,hammerFollow],
+  [.47,hammerFollow],
+  [.71,hammerReady]
+];
+function hammerSwingPose(age){
+  for(let i=1;i<hammerPoses.length;i++){
+    const [end,to]=hammerPoses[i];
+    if(age>end)continue;
+    const [start,from]=hammerPoses[i-1],t=(age-start)/(end-start);
+    const eased=end===hammerShaft.impact?t**1.35:t*t*(3-2*t);
+    return from.map((v,k)=>mixAt(v,to[k],eased));
   }
-  aim();
-  const accuracy=()=>Math.min(Math.abs(radius-53)/16,Math.abs(needle-zone)/.095);
-  function strike(){
-    if(swing>.52)return;
-    swing=1;
-    const error=accuracy();
-    result=error<.46?'PERFECT':error<=1?'GOOD':'MISS';
-    if(error<=1){
-      count++;
-      fx.fill=.9*count/4;
-      burst(gaugeX(count/4),0);
-      if(count===4)return finish();
+  return hammerReady;
+}
+function drawHammerTool(x,y,angle){
+  c.save();c.translate(x,y);c.rotate(angle);
+  rect(-25,-4,80,8,3,'#738c83');
+  rect(-22,-3,75,2,1,'#daebe1');
+  rect(-24,-5,37,10,3,'#405b51');
+  for(let i=-18;i<13;i+=6)line(i,-3,i-2,3,'#769083',1.5);
+  c.translate(54,0);
+  // Chamfered steel head with a separate facing edge and a lit rear bevel.
+  c.beginPath();c.moveTo(-11,-25);c.lineTo(9,-25);c.lineTo(15,-19);
+  c.lineTo(15,19);c.lineTo(9,25);c.lineTo(-11,25);c.lineTo(-16,17);
+  c.lineTo(-12,10);c.lineTo(-12,-10);c.lineTo(-16,-17);c.closePath();
+  c.fillStyle='#8da69a';c.fill();c.strokeStyle='#263b33';c.lineWidth=2.5;c.stroke();
+  c.beginPath();c.moveTo(-11,-23);c.lineTo(7,-23);c.lineTo(9,-16);
+  c.lineTo(-13,-16);c.closePath();c.fillStyle='#dce9df';c.fill();
+  c.beginPath();c.moveTo(8,-23);c.lineTo(13,-18);c.lineTo(13,18);
+  c.lineTo(8,23);c.lineTo(5,16);c.lineTo(5,-16);c.closePath();
+  c.fillStyle='#526f62';c.fill();
+  rect(-9,-12,10,24,3,'#a7bfb2');
+  c.restore();
+}
+function drawHammerTrail(age){
+  const strength=clamp((age-.14)/.075)*(1-clamp((age-.27)/.16));
+  if(!strength)return;
+  c.save();c.globalAlpha*=strength;
+  c.beginPath();c.rect(-57,-87,174*clamp((age-.13)/.12),77);c.clip();
+  c.beginPath();c.moveTo(-52,-65);c.bezierCurveTo(-64,-22,49,-19,108,-62);
+  c.bezierCurveTo(50,-34,-53,-35,-52,-65);c.closePath();
+  c.fillStyle='#77efa258';c.fill();
+  c.beginPath();c.moveTo(-49,-57);c.bezierCurveTo(-49,-32,53,-28,108,-62);
+  c.lineWidth=1.7;c.strokeStyle='#c1ffd4b0';c.stroke();
+  c.restore();
+}
+function drawHammerFinalImpact(x,y,t){
+  if(t<0||t>=1)return;
+  const spread=easeOut(t),flash=1-clamp(t/.43);
+  c.save();c.translate(x,y);
+  if(flash){
+    const glow=c.createRadialGradient(0,0,4,0,0,156);
+    glow.addColorStop(0,'#ffffff');glow.addColorStop(.18,'#9dffb9b0');glow.addColorStop(1,'#40ff7000');
+    c.globalAlpha*=.8*flash;
+    c.fillStyle=glow;c.fillRect(-156,-156,312,312);
+    c.beginPath();
+    for(let i=0;i<20;i++){
+      const a=i*tau/20,r=i%2?13:(i%4?56:83)*(1+.38*spread);
+      c.lineTo(r*Math.cos(a),r*Math.sin(a));
     }
-    aim();
+    c.closePath();c.fillStyle=paper;c.fill();
+  }
+  c.restore();
+  ripple(x,y,.1+.9*t,116);
+  ripple(x,y,clamp((t-.1)/.9),171);
+}
+
+function hammerGame(){
+  const {x,width,inset,blocks,start,end,heroX,heroHeight,impact,flow,swing,hitWindow}=hammerShaft;
+  const blockWidth=width-2*inset-4, blockHeight=hammerCell-9;
+  let cleared=0,age=swing,travel=0,aligned=false;
+  const fill=n=>n===blocks?end:start+(end-start)*n/blocks;
+  const inReach=()=>Math.abs(hammerPatrolY(travel)-hammerRow(cleared))<=hitWindow;
+  function strike(){
+    if(age<swing||cleared===blocks)return;
+    aligned=inReach();
+    age=0;
+  }
+  function obstacle(px,py,active,ready=false){
+    c.save();c.translate(px,py);
+    rect(-blockWidth/2,-blockHeight/2,blockWidth,blockHeight,7,active?'#492328':'#28191c');
+    rect(-blockWidth/2,-blockHeight/2,blockWidth,blockHeight,7,ready?mint:active?coral:'#6f3f42',ready?3.5:active?2.5:1.5);
+    for(const side of [-1,1]){
+      const edge=side*(blockWidth/2-12);
+      for(const y of [-blockHeight/2+12,blockHeight/2-12])circle(edge,y,2.8,active?'#ff9c85':'#7f4b4a');
+    }
+    const seam=active?'#cf7465':'#6f3f42';
+    line(-14,-17,-5,-3,seam,2);line(-5,-3,6,-9,seam,2);line(6,-9,16,12,seam,2);
+    c.restore();
   }
   return {
-    down:strike,key(k){if(accept(k))strike()},
+    cursor:'pointer',down:strike,key(k){if(accept(k))strike()},
     update(dt){
-      swing=Math.max(0,swing-3.8*dt);
-      radius-=dt*(64+count*9)*Math.sqrt(rate);
-      if(radius<17)radius=96;
-      needle+=direction*dt*(.88+count*.14)*Math.sqrt(rate);
-      if(needle>=1||needle<=0){needle=clamp(needle);direction*=-1}
+      if(age>=swing){travel+=dt;return}
+      const lastAge=age;
+      age=Math.min(swing,age+dt);
+      if(lastAge<impact&&age>=impact){
+        if(aligned){
+          const z=hammerScale(),final=cleared===blocks-1;
+          burst((x-width/2)*z,hammerPatrolY(travel)*z,final?62:16);
+          note(final?92:174+cleared*30,final?.32:.18,final?.18:.12,43,0,'triangle');
+          if(final)note(698,.23,.075,1046,.02,'sine');
+        }else note(124,.12,.07,76,0,'triangle');
+      }
+      if(aligned){
+        const fall=clamp((age-impact)/flow);
+        const nextFill=fill(cleared+1);
+        fx.fill=fall===1?nextFill:mixAt(fill(cleared),nextFill,fall*fall*(3-2*fall));
+        fx.impact=4*fall*(1-fall);
+      }
+      if(age===swing){
+        if(aligned)cleared++;
+        if(cleared===blocks)finish();
+        else travel+=Math.max(0,dt-(swing-lastAge));
+      }
     },
     draw(){
-      const hot=accuracy()<=1;
-      const tint=hot?green:mint;
-      const impact=1-swing,hitColor=result==='MISS'?coral:green;
-      ring(0,-152,53,hot?'#176e38':'#143d27',30);
-      c.save();c.translate(0,-152);c.rotate(-clockBeat()*.25);
-      for(let j=0;j<40;j++){
-        c.rotate(tau/40);
-        line(76,0,j%5?80:88,0,j%5?'#255634':tint,2);
+      const z=hammerScale(), swinging=age<swing;
+      const hit=swinging&&aligned&&age>=impact;
+      const miss=swinging&&!aligned&&age>=impact;
+      const ready=mode==='hammer'&&!swinging&&cleared<blocks&&inReach();
+      const row=Math.min(cleared,blocks-1), y=hammerRow(row);
+      const flying=hit?clamp((age-impact)/.38):0;
+      const final=hit&&row===blocks-1;
+      const level=hammerPatrolY(travel), feet=level+45;
+      const railX=heroX-32;
+      c.save();c.scale(z,z);
+      for(let i=cleared+Number(hit);i<blocks;i++)obstacle(x,hammerRow(i),i===cleared,ready&&i===cleared);
+      if(hit&&flying<1){
+        c.save();c.globalAlpha*=1-flying**2;
+        const offset=(final?262:218)*easeOut(flying);
+        const drop=22*flying*flying;
+        for(const dy of [-19,0,19]){
+          const back=x+offset-blockWidth/2;
+          line(back-(final?93:64)*(1-flying),y+dy,back-8,y+dy+drop,final?mint:'#a7574b',final?3:2);
+        }
+        c.translate(x+offset,y+drop);
+        c.rotate(flying*(final?.7:.45));
+        obstacle(0,0,true);
+        c.restore();
+        if(!final)flashLines(x-width/2,level,flying,48,coral);
       }
-      c.restore();
-      ring(0,-152,53,green,1.5);ring(0,-152,radius,tint,4);
-      caption('0'+count,-151,hot?paper:mint,31);
-      // Hands follow the handle from the wind-up to the impact on the bar.
-      const force=swing>.72?easeOut(impact/.28):easeOut(swing/.72);
-      const angle=.37+force*1.72-.15*beatKick()*(1-force);
-      const grip=[23+9*force,-80+46*force];
-      const hx=grip[0]+Math.sin(angle)*51,hy=grip[1]-Math.cos(angle)*51;
-      const target=-253;
-      c.save();c.translate(target,-44);
-      hero(0,0,100,{lean:14*force,crouch:6*force,stretch:.31*rebound((impact-.24)/.76)-.09*force,arms:[
-        [5,-48,grip[0],grip[1]],[26,-65+24*force,grip[0]+7*Math.sin(angle),grip[1]-7*Math.cos(angle)]]});
-      c.save();c.translate(hx,hy);c.rotate(angle);
-      rect(-3,-3,6,63,3,tint);rect(-22,-11,44,22,3,tint);
-      rect(-17,-11,3,22,0,'#075127');c.restore();
-      flashLines(78,0,clamp((impact-.14)*1.2),62,hitColor);
-      c.restore();
-      if(swing>0)caption(result,-136-swing*22,hitColor,31,232);
-      else chevrons(292,-151,Math.PI,16,green,4);
-      for(let i=1;i<=4;i++){
-        const x=gaugeX(i/4);
-        line(x,-37,x,37,i<=count?'black':'#237f44',3);
-        if(i<=count)chevrons(x-109,0,0,10,'black');
+
+      line(railX,hammerPatrolTop+45,railX,hammerPatrolBottom+45,'#185134',2);
+      line(railX-6,hammerPatrolTop+45,railX-6,hammerPatrolBottom+45,'#10321f',2);
+      rect(heroX-42,feet-1,85,5,2,ready?green:'#258851');
+      if(cleared<blocks&&!hit){
+        const wall=x-width/2;
+        const cue=ready?mint:'#9d6657';
+        line(wall-3,y-hitWindow,wall-3,y+hitWindow,cue,ready?4:2);
+        if(ready)line(wall-25,level,wall-8,level,mint,2.5);
       }
-      rect(-320,108,640,9,4,'#12361d');
-      for(let i=0;i<33;i++)line(i*20-320,124,i*20-320,i%4?128:135,'#2f7843',2);
-      const center=640*zone-320;
-      rect(center-61,96,122,33,6,'#146936');
-      rect(center-28,96,56,33,4,green);
-      rect(needle*640-324,82,8,61,4,paper);
-      caption('원이나 막대가 초록 구간에 닿을 때 클릭  × 4',210);
+      if(miss&&age<impact+.31){
+        c.save();c.globalAlpha*=1-clamp((age-impact-.12)/.19);
+        caption('빗나감',level-54,coral,20,heroX-42);c.restore();
+      }
+      const [gripX,gripY,angle,lean,crouch,backX,backY,frontX,frontY]=hammerSwingPose(age);
+      const dx=Math.cos(angle), dy=Math.sin(angle);
+      if(!bridge||mode==='change'&&bridge.at<.32||mode==='opening'&&bridge.at>=3.24){
+        c.save();c.translate(heroX,feet);c.scale(heroHeight/100,heroHeight/100);
+        drawHammerTrail(age);
+        drawHammerTool(gripX,gripY,angle);
+        c.restore();
+      }
+      // Both hand targets follow the handle as it sweeps across the waist.
+      hero(heroX,feet,heroHeight,{lean,crouch,stance:13,outline:3,
+        stretch:-.012*crouch,bounce:.25,
+        arms:[[backX,backY,gripX-8*dx,gripY-8*dy],[frontX,frontY,gripX+6*dx,gripY+6*dy]]});
+      if(final)drawHammerFinalImpact(x-width/2,level,(age-impact)/.48);
+      c.restore();
+      if(mode==='hammer')caption('발판이 빛날 때 클릭 / SPACE',225*z,mint,22*z);
     }
   };
 }
@@ -435,7 +556,8 @@ function towGame(){
 }
 
 const extraStages=[
-  {mode:'hammer',name:'타이밍 망치',limit:18,anchor:[-253,-94,100],create:hammerGame,hint:'원 또는 막대에 맞춰 네 번 타격'},
+  {mode:'hammer',name:'망치로 블록 치기',limit:18,fill:hammerShaft.start,anchor:hammerAnchor,
+    create:hammerGame,hint:'자동으로 오르내립니다. 발판이 초록색으로 빛날 때 클릭하거나 스페이스를 누르세요'},
   {mode:'path',name:'길 그리기',limit:0,anchor:[-328,-66,46],create:pathGame,hint:'길을 그리고 스페이스로 출발과 점프. R로 지우기'},
   {mode:'balance',name:'시소 균형 잡기',limit:24,anchor:[-338,-81,76],fill:.072,create:balanceGame,hint:'좌우 균형을 잡으며 스페이스로 견인'},
   {mode:'pipes',name:'배관 연결',limit:0,anchor:[-231,8,52],create:pipeGame,hint:'배관을 클릭하거나 방향키로 이동해 E로 회전'},

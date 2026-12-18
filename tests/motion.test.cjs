@@ -10,6 +10,7 @@ function scene(width,height){
   // checked at their actual on-screen positions, in the host's stage units.
   const ctx=new Proxy({
     createRadialGradient:()=>({addColorStop:noop}),
+    createLinearGradient:()=>({addColorStop:noop}),
     save(){stack.push({...m})},restore(){m=stack.pop()},
     setTransform(a,b,c,d,e,f){m={a,b,c,d,e,f}},
     getTransform(){return m},
@@ -87,10 +88,13 @@ for(const [w,h] of [[1280,720],[390,844]]){
   });
 }
 
-test('all ten flat games lead to an endless runner loop',()=>{
+test('the arrow game leads directly to the hammer and nine flat games lead to the runner',()=>{
   const {run,stack}=scene(1280,720);
-  for(let i=1;i<=11;i++)assert.equal(run('nextStage('+i+')'),Math.min(i+1,11));
-  run('prepare(11);fx.detail=1;playStage();draw(0)');
+  const runnerIndex=run('stages.indexOf(runnerStage)');
+  assert.equal(runnerIndex,10);
+  assert.equal(run("stages[nextStage(stages.findIndex(s=>s.mode==='arrows'))].mode"),'hammer');
+  for(let i=1;i<=runnerIndex;i++)assert.equal(run('nextStage('+i+')'),Math.min(i+1,runnerIndex));
+  run('prepare('+runnerIndex+');fx.detail=1;playStage();draw(0)');
   assert.equal(run('mode'),'runner');
   assert.equal(stack.length,0);
 });

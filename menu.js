@@ -8,7 +8,6 @@ const icons={
   drop:'M3 12h6v6H3zM9 12h6v6H9zM15 12h6v6h-6zM9 6h6v6H9z',
   lights:'M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8zM10 21h4M12 17v-6m-2-2 2 2 2-2',
   arrows:'M2 12h20M12 2v20M5 9l-3 3 3 3M19 9l3 3-3 3M9 5l3-3 3 3M9 19l3 3 3-3',
-  timing:'M3 9h18v6H3zM12 3v18M9 5l3-3 3 3M9 19l3 3 3-3',
   hammer:'M3 19 13 9l2 2L5 21zM9 5l4-3 9 9-3 4z',
   path:'M2 18h3c4 0 3-8 7-8s3 8 7 8h3M17 12V3l5 2-5 2',
   balance:'M2 14l20-6M7 21l5-8 5 8zM4 8a2 2 0 1 1 4 0 2 2 0 1 1-4 0',
