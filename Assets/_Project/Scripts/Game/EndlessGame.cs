@@ -9,8 +9,8 @@ namespace Endless.Game
     /// <summary>
     /// "나머지 10%": the endless loading-bar game, ported from the web prototype
     /// (endless-webprototype2/game.js) into a 3D neon space. One loading bar zooms into its
-    /// remaining interval, and three mini-games (rope, blocks, lights) take turns while the
-    /// tempo rises. Drawing goes through <see cref="NeonCanvas"/>, so the layout code keeps the
+    /// remaining interval, and a run of mini-games (see EndlessGame.Stages.cs) takes turns while
+    /// the pace rises; a small pictogram character leaps from one to the next. Drawing goes through <see cref="NeonCanvas"/>, so the layout code keeps the
     /// prototype's canvas units (1000 x 620 design, origin at the centre, y down).
     /// </summary>
     public partial class EndlessGame : MonoBehaviour
@@ -25,9 +25,9 @@ namespace Endless.Game
 
         // Palette (sRGB hex from the prototype, converted to linear for the unlit shader).
         static readonly Color Green = Hex(0x40ff70), Mint = Hex(0xa1ffc0), Dark = Hex(0x062815),
-            Side = Hex(0x00873a), TimerBack = Hex(0x09371d), Black = new Color(0f, 0f, 0f, 1f);
+            Side = Hex(0x00873a), TimerBack = Hex(0x09371d), Black = new Color(0f, 0f, 0f, 1f),
+            Paper = Hex(0xeaffef), Coral = Hex(0xff806c);
         static readonly Color AlignGlow = new Color(Hex(0x7eff9c).r, Hex(0x7eff9c).g, Hex(0x7eff9c).b, .035f); // 8 % in sRGB blending reads ~3.5 % in linear
-        static Color Hex(int rgb) => new Color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f).linear;
         static Color Glow(Color c, float k) => new Color(c.r * k, c.g * k, c.b * k, c.a);
         static float Clamp(float x, float a = 0f, float b = 1f) => Mathf.Clamp(x, a, b);
         const float Tau = 2f * Mathf.PI;
@@ -58,11 +58,13 @@ namespace Endless.Game
         float w, h, scale, unit;
 
         // Game state (names follow game.js).
-        class Fx { public float fill, depth, open, vertical, detail, separation, dive, loss, impact; }
+        class Fx { public float fill, depth, open, vertical, detail, separation, dive, loss, impact, hammerTurn; }
         Fx fx = new Fx();
         string mode = "idle";
-        int stage, round, beat, destination = 1;
-        float bpm = 96f, rate = 1f, time, nextBeat, elapsed, limit;
+        Stage stage, destination; // stage is null until the first bar has been entered
+        int round;
+        float bpm = 96f, rate = 1f, time, elapsed, limit;
+        bool Playing => stage != null && mode == stage.id;
         readonly float[] kicks = new float[7];
         readonly object[] kickTags = { new object(), new object(), new object(), new object(), new object(), new object(), new object() };
         readonly object fallTag = new object(), popTag = new object();
@@ -89,6 +91,8 @@ namespace Endless.Game
             BuildVolume();
             BuildFlash();
             BuildMusic();
+            BuildFonts();
+            BuildStages();
             SetActiveView(false);
         }
 
@@ -182,18 +186,42 @@ namespace Endless.Game
         {
             if (!IsRunning || cv == null) return; // cv is lost if scripts reload during play
             float dt = Mathf.Min(Time.deltaTime, 1f / 20f);
-            time += dt;
             Measure();
-            HandleInput();
-            tw.Tick(dt);
-            Step(dt);
+            MenuInput();
+            if (menuOpen) dt = 0f;
+            else
+            {
+                time += dt;
+                UpdateBeat();
+                HandleInput();
+                tw.Tick(dt);
+                Step(dt);
+            }
             UpdateCamera(dt);
-            UpdateBeat();
             cv.Begin();
             Draw(dt);
+            DrawMenu();
             cv.End();
+            BindFonts();
             neonRenderer.transform.localScale = new Vector3(Mathf.Max(crtX, .0001f), Mathf.Max(crtY, .0001f), 1f);
             UpdateCrtLine();
+        }
+
+        MaterialPropertyBlock fontBlock;
+
+        void BuildFonts()
+        {
+            // Installed Windows fonts, with fallbacks; nothing to ship with the build.
+            cv.AddFont(Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Segoe UI", "Arial" }, 48), 48, FontStyle.Bold, "게임 선택");
+            fontBlock = new MaterialPropertyBlock();
+        }
+
+        // A dynamic font can move to a new texture whenever it meets a new character.
+        void BindFonts()
+        {
+            if (cv.FontTexture(0) == null) return;
+            fontBlock.SetTexture("_FontA", cv.FontTexture(0));
+            neonRenderer.SetPropertyBlock(fontBlock);
         }
 
         void UpdateCrtLine()
@@ -213,6 +241,7 @@ namespace Endless.Game
             synth.StopAll();
             if (HasBgm) music.Stop();
             State("idle");
+            menuOpen = false;
             SetActiveView(false);
         }
 
@@ -232,9 +261,10 @@ namespace Endless.Game
             float d = h * .01f / (2f * Mathf.Tan(fieldOfView * .5f * Mathf.Deg2Rad) * scale);
             // A slow drift on the beat keeps the 3D bar alive; it also tilts with the dive.
             float sway = Mathf.Sin(time * .7f) * 1.2f;
-            var rot = Quaternion.Euler(cameraTilt * cameraBlend + sway * .4f * cameraBlend,
-                (cameraTurn + sway) * cameraBlend, 0f);
-            var pos = transform.position + rot * new Vector3(0f, 0f, -d * (1f - .06f * Mathf.Sin(Mathf.PI * fx.dive)));
+            // The 3D games bring their own perspective, so look straight at them.
+            float flat = FlatView(), blend = cameraBlend * (1f - flat);
+            var rot = Quaternion.Euler(cameraTilt * blend + sway * .4f * blend, (cameraTurn + sway) * blend, 0f);
+            var pos = transform.position + rot * new Vector3(0f, 0f, -d * (1f - .06f * (1f - flat) * Mathf.Sin(Mathf.PI * fx.dive)));
             if (shake > 0f)
                 pos += (Vector3)(Random.insideUnitCircle * shake * .06f);
             cam.fieldOfView = fieldOfView;
@@ -247,6 +277,31 @@ namespace Endless.Game
         Drag? drag;
         int hover = -1;
         Vector2 lastPointer;
+
+        /// <summary>The pointer held down in the running mini-game.</summary>
+        class Contact { public float x, y; }
+        Contact contact;
+        /// <summary>Keys pressed since the mini-game began.</summary>
+        readonly HashSet<KeyCode> held = new HashSet<KeyCode>();
+        static readonly KeyCode[] controlKeys =
+        {
+            KeyCode.Space, KeyCode.Return, KeyCode.LeftArrow, KeyCode.RightArrow, KeyCode.UpArrow, KeyCode.DownArrow,
+            KeyCode.A, KeyCode.D, KeyCode.W, KeyCode.S, KeyCode.R, KeyCode.E,
+        };
+        static readonly KeyCode[] arrowKeys = { KeyCode.LeftArrow, KeyCode.UpArrow, KeyCode.DownArrow, KeyCode.RightArrow };
+
+        bool IsDown(KeyCode a, KeyCode b) => held.Contains(a) || held.Contains(b);
+        static bool Accept(KeyCode k) => k == KeyCode.Space || k == KeyCode.Return;
+        float Horizontal() => (IsDown(KeyCode.D, KeyCode.RightArrow) ? 1f : 0f) - (IsDown(KeyCode.A, KeyCode.LeftArrow) ? 1f : 0f);
+        float Vertical() => (IsDown(KeyCode.S, KeyCode.DownArrow) ? 1f : 0f) - (IsDown(KeyCode.W, KeyCode.UpArrow) ? 1f : 0f);
+
+        void ClearControls()
+        {
+            held.Clear();
+            contact = null;
+        }
+
+        bool MiniActive => mini != null && Playing;
 
         Vector2 Pointer()
         {
@@ -265,45 +320,74 @@ namespace Endless.Game
                 if (HasBgm) music.mute = synth.Muted;
                 synth.Note(660f);
             }
-            if (mode == "burst" || mode == "idle") return;
+            if (mode == "burst" || mode == "idle" || menuUsed) return;
 #if UNITY_EDITOR
             if (DebugIgnoreMouse) return;
 #endif
+            foreach (var k in controlKeys) if (Input.GetKeyUp(k)) held.Remove(k);
 
             var p = Pointer();
             if (Input.GetMouseButtonDown(0)) PointerDown(p);
-            if (p != lastPointer || drag != null) Move(p);
+            if (p != lastPointer || drag != null || contact != null) Move(p);
             if (Input.GetMouseButtonUp(0))
             {
                 Move(p);
                 Release();
             }
             lastPointer = p;
+            foreach (var k in controlKeys) if (Input.GetKeyDown(k)) KeyDown(k);
+        }
 
-            if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return))
+        void KeyDown(KeyCode k)
+        {
+            if (MiniActive)
             {
-                if (mode == "ready") Enter();
-                else if (mode == "drop") Drop();
-                else if (mode == "over") Retry();
+                held.Add(k);
+                mini.Key(k);
+                return;
             }
+            if (mode == "arrows")
+            {
+                int i = System.Array.IndexOf(arrowKeys, k);
+                if (i != -1) { PressArrow(i); return; }
+            }
+            if (!Accept(k)) return;
+            if (mode == "ready") Enter();
+            else if (mode == "drop") Drop();
+            else if (mode == "over") Retry();
         }
 
         void PointerDown(Vector2 p)
         {
-            if (mode == "over") { Retry(); return; }
-            if (mode == "ready") Enter();
+            if (MiniActive)
+            {
+                contact = new Contact { x = p.x, y = p.y };
+                mini.Down(p.x, p.y);
+                return;
+            }
+            if (mode == "over") Retry();
+            else if (mode == "ready") Enter();
             else if (mode == "pull")
             {
                 if (!NearCord(p.x, p.y)) return;
                 tw.Kill(cord);
+                cord.gripTime = time;
                 drag = new Drag { x = p.x, y = p.y, pull = pull, stretch = cord.stretch, offset = cord.y };
                 synth.Note(270f);
             }
             else if (mode == "drop") Drop();
+            else if (mode == "arrows")
+            {
+                int i = KeyAt(p.x, p.y);
+                if (i != -1) PressArrow(i);
+            }
             else if (mode == "lights")
             {
                 int i = LampIndex(p.x);
                 if (i == -1) return;
+                lampStart = -342f + lampTarget * 102f;
+                lampTarget = i;
+                lampTime = time;
                 Toggle(i);
                 Burst(i * 102 - 342, -103, 13);
                 synth.Note(330f * Mathf.Pow(2f, i / 7f), .3f, .09f);
@@ -320,6 +404,13 @@ namespace Endless.Game
 
         void Move(Vector2 p)
         {
+            if (MiniActive && contact != null)
+            {
+                contact.x = p.x;
+                contact.y = p.y;
+                mini.Move(p.x, p.y);
+                return;
+            }
             hover = LampIndex(p.x);
             if (mode != "pull" || drag == null) return;
             var d = drag.Value;
@@ -337,6 +428,11 @@ namespace Endless.Game
 
         void Release()
         {
+            if (contact != null)
+            {
+                if (MiniActive) mini.Up();
+                contact = null;
+            }
             if (drag == null) return;
             drag = null;
             tw.To(cord, () => cord.stretch, v => cord.stretch = v, 0f, .46f, Ease.ElasticOut(1f, .5f));
@@ -345,6 +441,7 @@ namespace Endless.Game
 
         void OnApplicationFocus(bool focus)
         {
+            if (!focus) ClearControls();
 #if !UNITY_EDITOR
             // Like the prototype's visibilitychange: pause while the window is hidden.
             Time.timeScale = focus ? 1f : 0f;
@@ -354,20 +451,32 @@ namespace Endless.Game
 
         // ------------------------------------------------------------------ flow
 
-        void Restart()
+        /// <summary>Back to the first loading bar, with nothing left over from the last run.</summary>
+        void ResetRun()
         {
             tw.KillAll();
             fx = new Fx();
             for (int i = 0; i < kicks.Length; i++) kicks[i] = 0f;
-            stage = round = beat = 0;
-            nextBeat = elapsed = limit = time = 0f;
+            stage = null;
+            destination = stages[FirstStage];
+            bridge = null;
+            mini = null;
+            heroSpot = null;
+            round = 0;
+            elapsed = limit = time = 0f;
             bpm = 96f;
             rate = 1f;
             drag = null;
             hover = -1;
+            menuOpen = false;
+            ClearControls();
             sparks.Clear();
             shards.Clear();
-            destination = 1;
+        }
+
+        void Restart()
+        {
+            ResetRun();
             match = popZ = shake = 0f;
             extrude = cameraBlend = crtX = crtY = 1f;
             flashImage.color = new Color(1f, 1f, 1f, 0f);
@@ -378,46 +487,35 @@ namespace Endless.Game
             tw.To(fx, () => fx.fill, v => fx.fill = v, .9f, 2.4f, Ease.Power1InOut, done: () => State("ready"));
         }
 
+        // Only the visible interval changes. The right cap always marks the same endpoint.
         void Enter()
         {
             State("enter");
             synth.Note(85f, .75f, .18f, 644f);
+            destination = stages[FirstStage];
             var tl = new Sequence(tw, fx);
-            tl.To(() => fx.depth, v => fx.depth = v, 1f, .5f, Ease.Power2Out);
-            DiveInto(1, tl);
+            tl.To(() => fx.depth, v => fx.depth = v, 1f, .5f, Ease.Power2Out)
+              .Call(() => synth.Note(120f, .95f, .11f, 1240f))
+              .To(() => fx.dive, v => fx.dive = v, 1f, 1.42f, Ease.Power2InOut)
+              .Call(() =>
+              {
+                  Prepare(destination);
+                  tw.To(fx, () => fx.detail, v => fx.detail = v, 1f, .52f, Ease.Power2Out, done: PlayStage);
+              });
         }
 
-        // Only the visible interval changes. The right cap always marks the same endpoint.
-        void DiveInto(int n, Sequence tl)
+        void Prepare(Stage game, Mini prepared = null)
         {
-            destination = n;
-            tl.Call(() => synth.Note(120f, .95f / rate, .11f, 1240f));
-            tl.To(() => fx.dive, v => fx.dive = v, 1f, 1.42f / rate, Ease.Power2InOut);
-            tl.Call(() =>
-            {
-                fx.vertical = n == 2 ? 1f : 0f;
-                fx.open = 1f;
-                fx.depth = 0f;
-                fx.dive = 0f;
-                fx.fill = n == 1 ? .16f : 0f;
-                Begin(n);
-            });
-        }
-
-        static int NextStage(int current, int count)
-        {
-            if (count < 3) return count + 1;
-            return 1 + (current + (Random.value < .5f ? 0 : 1)) % 3;
-        }
-
-        void Begin(int n)
-        {
-            stage = n;
+            stage = game;
             State("opening");
             elapsed = 0f;
-            bpm = 96f + 20f * Mathf.Log(round + 1, 2f);
-            rate = bpm / 96f;
-            limit = new[] { 0f, 6f, 0f, 17f }[n] / Mathf.Sqrt(rate);
+            heroSpot = null;
+            ClearControls();
+            fx.vertical = game.upright ? 1f : 0f;
+            fx.open = 1f;
+            fx.fill = game.fill;
+            fx.depth = fx.dive = fx.separation = fx.detail = fx.impact = fx.hammerTurn = 0f;
+            mini = prepared ?? game.create?.Invoke();
             drag = null;
             pull = .16f;
             placed = 0;
@@ -425,54 +523,46 @@ namespace Endless.Game
             fall = 0f;
             block = -2f;
             aligned = false;
-            for (int i = 0; i < 7; i++) bulbs[i] = true;
-            // Construct every puzzle by applying reversible moves to the solved row.
-            var switches = new List<int>();
-            if (round < 3) switches.AddRange(new[] { 0, 2, 3, 6 });
-            else for (int i = 0; i < 7; i++) if (Random.value < .55f) switches.Add(i);
-            if (switches.Count < 3) { switches.Clear(); switches.AddRange(new[] { 1, 3, 5 }); }
-            foreach (var s in switches) Toggle(s);
-            fx.separation = 0f;
+            for (int i = 0; i < kicks.Length; i++)
+            {
+                tw.Kill(kickTags[i]);
+                kicks[i] = 0f;
+            }
             tw.Kill(cord);
-            cord.stretch = 0f;
-            cord.y = 0f;
-            tw.To(fx, () => fx.detail, v => fx.detail = v, 1f, .52f / rate, Ease.Power2Out,
-                done: () => State(new[] { "", "pull", "drop", "lights" }[n]));
+            cord.stretch = cord.y = 0f;
+            cord.gripTime = -1f;
+            game.setup?.Invoke();
         }
 
-        void Finish()
+        void PlayStage()
         {
-            State("change");
-            drag = null;
-            int next = NextStage(stage, ++round);
-            float[] chord = { 440f, 660f, 880f, 1320f };
-            for (int i = 0; i < chord.Length; i++) synth.Note(chord[i], .36f, .06f, chord[i], i * .08f / rate);
-            var tl = new Sequence(tw, fx);
-            if (stage == 1)
-            {
-                Burst(Edge(), 0f, 22);
-                synth.Note(1850f, .11f, .17f, 66f, 0f, Wave.Triangle);
-                synth.Note(175f, .19f, .14f, 38f);
-                // Separate the cord at its root. Keep the entire flight in view before zooming.
-                float flight = Mathf.Max(.67f, .88f / rate);
-                tl.To(() => fx.separation, v => fx.separation = v, 1f, flight, Ease.None)
-                  .To(() => fx.fill, v => fx.fill = v, .85f, .09f, Ease.Power3Out, 0f)
-                  .To(() => fx.fill, v => fx.fill = v, .9f, .46f, Ease.ElasticOut(1f, .5f), .09f)
-                  .To(() => fx.detail, v => fx.detail = v, 0f, .22f, Ease.Power2In, flight - .15f);
-            }
-            else
-            {
-                // The block and lamp stages never fill the bar, so keep it as it is: snapping the
-                // fill to 90% here (as the prototype did) flashed an almost full bar before the dive.
-                tl.To(() => fx.detail, v => fx.detail = v, 0f, .42f / rate, Ease.Power2InOut, .38f / rate);
-            }
-            DiveInto(next, tl);
+            bpm = 96f + 20f * Mathf.Log(round + 1, 2f);
+            rate = bpm / 96f;
+            limit = stage.limit / Mathf.Sqrt(rate);
+            State(stage.id);
+        }
+
+        /// <summary>A menu switch replaces the current attempt, even mid-drop or mid-transition.</summary>
+        void SelectStage(Stage game)
+        {
+            tw.Kill(fx);
+            tw.Kill(fallTag);
+            bridge = null;
+            destination = game;
+            hover = -1;
+            sparks.Clear();
+            limit = 0f;
+            fx.loss = 0f;
+            Prepare(game);
+            if (HasBgm && !music.isPlaying) StartMusic(bgmFirstBeat);
+            tw.To(fx, () => fx.detail, v => fx.detail = v, 1f, game.selectSeconds, Ease.Power2Out, done: PlayStage);
         }
 
         void Fail()
         {
             State("lost");
             drag = null;
+            ClearControls();
             synth.Note(247f, .64f, .13f, 42f, 0f, Wave.Triangle);
             shake = .5f;
             tw.To(popTag, () => shake, v => shake = v, 0f, .4f, Ease.Power2Out);
@@ -504,6 +594,7 @@ namespace Endless.Game
             tw.To(fx, () => fx.detail, v => fx.detail = v, 0f, t, Ease.Power2InOut);
             tw.To(fx, () => fx.fill, v => fx.fill = v, 0f, t, Ease.Power2InOut);
             tw.To(fx, () => fx.open, v => fx.open = v, 0f, t, Ease.Power2InOut);
+            tw.To(fx, () => fx.hammerTurn, v => fx.hammerTurn = v, 1f, t, Ease.Power2InOut);
             tw.To(fx, () => fx.vertical, v => fx.vertical = v, 0f, t, Ease.Power2InOut, done: Restart);
         }
 
@@ -511,14 +602,11 @@ namespace Endless.Game
         // Editor-only hooks for scripted play-testing (pointer coordinates are canvas units).
         [System.NonSerialized] public bool DebugIgnoreMouse, DebugNoTimeLimit, DebugAutoDrop;
         public string DebugMode => mode;
-
-        public void DebugStage(int n)
-        {
-            tw.KillAll();
-            fx = new Fx { open = 1f, vertical = n == 2 ? 1f : 0f, fill = n == 1 ? .16f : 0f };
-            destination = n;
-            Begin(n);
-        }
+        public float DebugBridge => bridge?.at ?? -1f;
+        public object DebugMini => mini;
+        public void DebugStage(string id) => SelectStage(stages[id]);
+        public void DebugFinish() => Finish();
+        public void DebugMenu(bool open) => SetMenu(open);
 
         public void DebugPointer(string kind, Vector2 p)
         {
@@ -526,30 +614,33 @@ namespace Endless.Game
             else if (kind == "move") Move(p);
             else { Move(p); Release(); }
         }
-#endif
 
-        void Music()
+        public void DebugKey(KeyCode k, bool down)
         {
-            if (HasBgm) return; // the BGM replaces the prototype's synth loop
-            if (time < nextBeat) return;
-            nextBeat = time + 30f / bpm;
-            if (beat % 2 == 0) synth.Note(154f, .23f, .1f, 43f);
-            float[] arp = { 220f, 330f, 440f, 330f, 261.63f, 392f, 523.25f, 392f };
-            float f = arp[beat++ % 8];
-            synth.Note(f, .21f, .035f, f, 0f, Wave.Triangle);
+            if (down) KeyDown(k);
+            else held.Remove(k);
         }
+#endif
 
         void Step(float dt)
         {
-            if (stage > 0 && mode != "lost" && mode != "over" && mode != "retry" && mode != "off" && mode != "idle") Music();
-            if (mode == "pull" || mode == "lights" || mode == "drop" || mode == "fall")
+            UpdateShards(dt);
+            if (bridge != null)
+            {
+                AdvanceBridge();
+                PlayNotes();
+                return;
+            }
+            if (stage != null && mode != "lost" && mode != "over" && mode != "retry" && mode != "off" && mode != "idle") PlayNotes();
+            if (Playing || mode == "fall")
             {
                 elapsed += dt;
 #if UNITY_EDITOR
-                if (DebugNoTimeLimit) elapsed = 0f;
+                if (DebugNoTimeLimit && limit > 0f) elapsed = Mathf.Min(elapsed, limit * .4f);
 #endif
                 if (limit > 0f && elapsed >= limit) { Fail(); return; }
             }
+            if (MiniActive) mini.Update(dt);
             if (mode == "drop")
             {
                 phase += dt * rate * .84f * (2.3f + .09f * placed);
@@ -561,7 +652,6 @@ namespace Endless.Game
                 if (DebugAutoDrop && aligned) Drop();
 #endif
             }
-            UpdateShards(dt);
         }
     }
 }

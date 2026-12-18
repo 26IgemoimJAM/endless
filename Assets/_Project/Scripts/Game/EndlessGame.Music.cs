@@ -4,7 +4,7 @@ using UnityEngine.Rendering.Universal;
 namespace Endless.Game
 {
     // Background music: starts with the bar bursting out of the monitor, and everything on screen
-    // gives a small "boom" on each of its beats.
+    // gives a small "boom" on each of its beats. The same beat clock times the transitions.
     public partial class EndlessGame
     {
         [Header("Music")]
@@ -22,10 +22,17 @@ namespace Endless.Game
         readonly object musicTag = new object();
         /// <summary>1 right on a beat, decaying to 0 before the next one.</summary>
         float pulse;
-        /// <summary>Smoothed playback position (s): the audio position only advances in buffer-sized steps.</summary>
-        double musicClock;
+        /// <summary>Beats since the start. Only ever runs forward, also across the clip's loop point,
+        /// and follows the phase of the music that is heard.</summary>
+        double beats;
+        double lastHeard = -1;
+        int musicStep;
 
         bool HasBgm => bgm != null && music != null;
+        /// <summary>Tempo of the beat clock: the BGM's own, or the rising game tempo without one.</summary>
+        float BeatBpm => HasBgm ? bgmBpm : bpm;
+        float BeatPhase => (float)(beats - System.Math.Floor(beats));
+        double Heard => (double)music.timeSamples / bgm.frequency;
 
         void BuildMusic()
         {
@@ -41,7 +48,7 @@ namespace Endless.Game
         public float MusicLead => HasBgm ? bgmFirstBeat : 0f;
 
         /// <summary>True once the cued music has reached its first beat (or there is nothing to wait for).</summary>
-        public bool MusicOnFirstBeat => !HasBgm || !music.isPlaying || (double)music.timeSamples / bgm.frequency >= bgmFirstBeat;
+        public bool MusicOnFirstBeat => !HasBgm || !music.isPlaying || Heard >= bgmFirstBeat;
 
         /// <summary>Starts the music from the top, <see cref="MusicLead"/> ahead of the burst.</summary>
         public void CueMusic() => StartMusic(0f);
@@ -54,7 +61,7 @@ namespace Endless.Game
             music.mute = synth.Muted;
             music.time = at;
             music.Play();
-            musicClock = at;
+            lastHeard = -1;
         }
 
         void StopMusic(float fade)
@@ -69,15 +76,20 @@ namespace Endless.Game
         void UpdateBeat()
         {
             pulse = 0f;
-            if (HasBgm && music.isPlaying)
+            bool playingMusic = HasBgm && music.isPlaying;
+            beats += (playingMusic ? Time.unscaledDeltaTime : Time.deltaTime) * BeatBpm / 60.0;
+            if (playingMusic)
             {
-                double heard = (double)music.timeSamples / bgm.frequency;
-                musicClock += Time.unscaledDeltaTime;
-                double drift = heard - musicClock;
-                if (System.Math.Abs(drift) > .15) musicClock = heard; // started, looped or stalled
-                else musicClock += drift * .08;
-                double beats = (musicClock - bgmFirstBeat) * bgmBpm / 60.0;
-                if (beats >= -.02)
+                // The audio position only advances in buffer-sized steps, so pull the phase gently.
+                double heard = Heard;
+                if (heard != lastHeard)
+                {
+                    double off = (heard - bgmFirstBeat) * bgmBpm / 60.0 - beats;
+                    off -= System.Math.Round(off);
+                    beats += lastHeard < 0 ? off : off * .08;
+                    lastHeard = heard;
+                }
+                if (heard >= bgmFirstBeat - .02)
                 {
                     float into = (float)(beats - System.Math.Floor(beats + .02)) + .02f; // a hair early feels on time
                     pulse = Mathf.Exp(-into * 6f) * (music.volume / Mathf.Max(.001f, bgmVolume));
@@ -92,6 +104,45 @@ namespace Endless.Game
             if (pulse <= 0f) return;
             float s = 1f + beatScale * pulse;
             cv.Scale(s, s, s);
+        }
+
+        // ------------------------------------------------------------------ synth notes on the beat
+
+        static readonly float[] melody = { 220f, 330f, 440f, 330f, 261.63f, 392f, 523.25f, 392f };
+        static readonly float[] flourish = { 440f, 660f, 880f, 659.25f, 523.25f, 659.25f, 880f, 1320f };
+        static readonly float[] rise = { 784f, 880f, 988f, 1174.66f };
+
+        /// <summary>Longer bridges repeat the rise in the middle and keep the same cadence.</summary>
+        static float[] PhraseFor(int length)
+        {
+            if (length == 4) return flourish;
+            var phrase = new float[2 * length];
+            for (int i = 0; i < phrase.Length; i++)
+                phrase[i] = i < 6 ? flourish[i] : i < phrase.Length - 2 ? rise[(i - 6) % 4] : i == phrase.Length - 2 ? 880f : 1320f;
+            return phrase;
+        }
+
+        /// <summary>Schedules eighth notes a little ahead. With the BGM only the bridges are heard.</summary>
+        void PlayNotes()
+        {
+            double half = 30.0 / BeatBpm, now = beats * 2.0;
+            if (musicStep < now - 1.0) musicStep = (int)System.Math.Ceiling(now);
+            for (; (musicStep - now) * half <= .06; musicStep++)
+            {
+                float wait = Mathf.Max(0f, (float)((musicStep - now) * half)), eighth = (float)half;
+                int i = bridge != null ? musicStep - bridge.firstStep : -1;
+                if (bridge != null && i >= bridge.phrase.Length) break;
+                if (!HasBgm && (i < 0 ? musicStep : i) % 2 == 0) synth.Note(154f, .23f, .1f, 43f, wait);
+                if (i < 0)
+                {
+                    if (!HasBgm) synth.Note(melody[musicStep % 8], .21f, .035f, -1f, wait, Wave.Triangle);
+                    continue;
+                }
+                synth.Note(bridge.phrase[i], eighth * 1.6f, HasBgm ? .04f : .055f, -1f, wait, Wave.Triangle);
+                if (i == 2) synth.Note(110f, eighth * 2f, .08f, 880f, wait);
+                if (i == 4) synth.Note(880f, eighth * 2f, .065f, 165f, wait);
+                if (i == bridge.phrase.Length - 2) synth.Note(220f, eighth * 2f, .08f, 220f, wait);
+            }
         }
     }
 }

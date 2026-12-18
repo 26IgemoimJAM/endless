@@ -10,7 +10,7 @@ namespace Endless.Game
     /// (x right, y down); z is depth (positive = away from the camera). Shapes can be flat or
     /// extruded (slabs, domes) so the scene reads as real 3D.
     /// </summary>
-    public class NeonCanvas
+    public partial class NeonCanvas
     {
         public readonly Mesh Mesh;
         public float Alpha = 1f;
@@ -18,7 +18,8 @@ namespace Endless.Game
         readonly List<Vector3> verts = new List<Vector3>(8192);
         readonly List<Color> colors = new List<Color>(8192);
         readonly List<int> tris = new List<int>(16384);
-        readonly Stack<(Matrix4x4, float)> stack = new Stack<(Matrix4x4, float)>();
+        readonly List<Vector3> uvs = new List<Vector3>(8192); // xy = font atlas, z = font (0: none, 1 + index)
+        readonly Stack<(Matrix4x4, float, List<Vector3>)> stack = new Stack<(Matrix4x4, float, List<Vector3>)>();
         readonly List<Vector2> path = new List<Vector2>(64);
         readonly List<Vector2> path2 = new List<Vector2>(64);
         Matrix4x4 m = Matrix4x4.identity;
@@ -49,12 +50,14 @@ namespace Endless.Game
         {
             verts.Clear();
             colors.Clear();
+            uvs.Clear();
             tris.Clear();
             stack.Clear();
             m = Matrix4x4.identity;
             Alpha = 1f;
             bias = 0f;
             hold = 0;
+            clip = null;
         }
 
         public void End()
@@ -62,16 +65,17 @@ namespace Endless.Game
             Mesh.Clear();
             Mesh.SetVertices(verts);
             Mesh.SetColors(colors);
+            Mesh.SetUVs(0, uvs);
             Mesh.SetTriangles(tris, 0, false);
             Mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 100000f);
         }
 
-        public void Save() => stack.Push((m, Alpha));
+        public void Save() => stack.Push((m, Alpha, clip));
 
         public void Restore()
         {
             if (stack.Count == 0) return;
-            (m, Alpha) = stack.Pop();
+            (m, Alpha, clip) = stack.Pop();
         }
 
         public void Translate(float x, float y, float z = 0f) => m *= Matrix4x4.Translate(new Vector3(x, -y, z));
@@ -89,14 +93,21 @@ namespace Endless.Game
             return c;
         }
 
-        int V(Vector3 p, Color c)
+        int V(Vector3 p, Color c, Vector3 uv = default)
         {
             verts.Add(p);
             colors.Add(c);
+            uvs.Add(uv);
             return verts.Count - 1;
         }
 
         void Tri(int a, int b, int c)
+        {
+            if (clip != null) { ClipTri(a, b, c); return; }
+            AddTri(a, b, c);
+        }
+
+        void AddTri(int a, int b, int c)
         {
             tris.Add(a);
             tris.Add(b);

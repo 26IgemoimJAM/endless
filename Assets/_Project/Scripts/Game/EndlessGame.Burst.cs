@@ -21,16 +21,8 @@ namespace Endless.Game
         {
             SetActiveView(true);
             Measure();
-            tw.KillAll();
-            fx = new Fx { fill = progress };
-            stage = round = beat = 0;
-            nextBeat = elapsed = limit = time = 0f;
-            bpm = 96f;
-            rate = 1f;
-            drag = null;
-            sparks.Clear();
-            shards.Clear();
-            destination = 1;
+            ResetRun();
+            fx.fill = progress;
             State("burst");
 
             matchSX = barPx.width / scale / 642f;
