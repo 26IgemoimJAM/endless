@@ -60,3 +60,7 @@ crashlytics-build.properties
 # OS
 .DS_Store
 Thumbs.db
+
+# Unity MCP debug screenshots
+/[Aa]ssets/Screenshots/
+/[Aa]ssets/Screenshots.meta
