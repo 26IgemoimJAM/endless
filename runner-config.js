@@ -16,6 +16,7 @@ window.RUNNER_CONFIG = Object.freeze({
   crouchMaxJump: 5,
   hitFront: 40,
   hitBack: 36,
+  obstacleFadeSeconds: 0.26,
   laneTolerance: 0.46,
   invulnerableSeconds: 1.15,
   shakeSeconds: 0.32,

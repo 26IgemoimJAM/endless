@@ -14,16 +14,19 @@ const icons={
   balance:'M2 14l20-6M7 21l5-8 5 8zM4 8a2 2 0 1 1 4 0 2 2 0 1 1-4 0',
   pipes:'M3 6h10a5 5 0 0 1 5 5v10M3 12h9v9M3 4v10M10 21h10',
   tow:'M2 12h6l4-8 4 16 3-8h3M19 9l3 3-3 3',
-  runner:'M3 21 8 3h8l5 18M12 4v3m0 4v3m0 4v3'
+  runner:'M3 21 8 3h8l5 18M12 4v3m0 4v3m0 4v3',
+  tower:'M8 22V2h8v20M3 20h5M16 15h5M3 10h5M16 5h5'
 };
-const choices=stages.slice(1).map((game,index)=>{
+const ids=stageIds();
+const choices=ids.map(id=>{
+  const game=stages[id];
   const button=document.createElement('button');
   button.type='button';
-  button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[game.mode]+'"/></svg>';
+  button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[id]+'"/></svg>';
   button.append(game.name);
   button.onclick=()=>{
     setMenu(false);
-    selectStage(index+1);
+    selectStage(id);
   };
   stageList.append(button);
   return button;
@@ -36,11 +39,11 @@ function setMenu(open){
   syncPause();
   if(open){
     choices.forEach((button,i)=>{
-      if(i+1===stage)button.setAttribute('aria-current','true');
+      if(ids[i]===stage)button.setAttribute('aria-current','true');
       else button.removeAttribute('aria-current');
     });
     panel.scrollTop=0;
-    (choices[stage-1]||choices[0]).focus();
+    (choices[ids.indexOf(stage)]||choices[0]).focus();
   }else if(gameMenu.contains(document.activeElement)){
     document.activeElement.blur();
   }

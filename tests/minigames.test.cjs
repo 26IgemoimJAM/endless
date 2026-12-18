@@ -12,7 +12,7 @@ function setup(mode){
     run(fs.readFileSync(path.join(__dirname,'..',name),'utf8'));
   }
   run('Math.random=()=>.5');
-  const game=run('extraStages.find(s=>s.mode===mode).create()');
+  const game=run('extraStages.find(s=>s.id===mode).create()');
   function advance(seconds){
     for(let i=0;i<Math.round(120*seconds)&&!env.done;i++){
       env.elapsed+=1/120;

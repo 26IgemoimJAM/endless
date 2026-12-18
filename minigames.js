@@ -435,9 +435,9 @@ function towGame(){
 }
 
 const extraStages=[
-  {mode:'hammer',name:'타이밍 망치',limit:18,anchor:[-253,-94,100],create:hammerGame,hint:'원 또는 막대에 맞춰 네 번 타격'},
-  {mode:'path',name:'길 그리기',limit:0,anchor:[-328,-66,46],create:pathGame,hint:'길을 그리고 스페이스로 출발과 점프. R로 지우기'},
-  {mode:'balance',name:'시소 균형 잡기',limit:24,anchor:[-338,-81,76],fill:.072,create:balanceGame,hint:'좌우 균형을 잡으며 스페이스로 견인'},
-  {mode:'pipes',name:'배관 연결',limit:0,anchor:[-231,8,52],create:pipeGame,hint:'배관을 클릭하거나 방향키로 이동해 E로 회전'},
-  {mode:'tow',name:'극한 견인',limit:36,anchor:[-302,0,52],fill:.072,create:towGame,hint:'상하로 피하며 스페이스를 누르거나 드래그로 견인'}
+  {id:'hammer',name:'타이밍 망치',limit:18,anchor:[-253,-94,100],create:hammerGame,hint:'원 또는 막대에 맞춰 네 번 타격'},
+  {id:'path',name:'길 그리기',limit:0,anchor:[-328,-66,46],create:pathGame,hint:'길을 그리고 스페이스로 출발과 점프. R로 지우기'},
+  {id:'balance',name:'시소 균형 잡기',limit:24,anchor:[-338,-81,76],fill:.072,create:balanceGame,hint:'좌우 균형을 잡으며 스페이스로 견인'},
+  {id:'pipes',name:'배관 연결',limit:0,anchor:[-231,8,52],create:pipeGame,hint:'배관을 클릭하거나 방향키로 이동해 E로 회전'},
+  {id:'tow',name:'극한 견인',limit:36,anchor:[-302,0,52],fill:.072,create:towGame,hint:'상하로 피하며 스페이스를 누르거나 드래그로 견인'}
 ];

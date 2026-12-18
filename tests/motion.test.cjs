@@ -10,7 +10,9 @@ function scene(width,height){
   // checked at their actual on-screen positions, in the host's stage units.
   const ctx=new Proxy({
     createRadialGradient:()=>({addColorStop:noop}),
-    save(){stack.push({...m})},restore(){m=stack.pop()},
+    createLinearGradient:()=>({addColorStop:noop}),measureText:t=>({width:60*t.length}),
+    globalAlpha:1,
+    save(){stack.push([m,this.globalAlpha])},restore(){[m,this.globalAlpha]=stack.pop()},
     setTransform(a,b,c,d,e,f){m={a,b,c,d,e,f}},
     getTransform(){return m},
     transform(a,b,c,d,e,f){
@@ -27,10 +29,42 @@ function scene(width,height){
     devicePixelRatio:2,gsap:{killTweensOf:noop,to:noop,ticker:{add:noop}}
   });
   const run=src=>vm.runInContext(src,env);
-  for(const file of ['plumbing-config.js','plumbing.js','motion.js','minigames.js','runner-config.js','runner.js','game.js']){
+  for(const file of ['plumbing-config.js','plumbing.js','motion.js','minigames.js','stage-order.js','course.js','transition.js','runner-config.js','runner.js',
+    'tower-config.js','tower.js','game.js']){
     run(fs.readFileSync(path.join(__dirname,'..',file),'utf8'));
   }
   return {run,stack,ctx};
+}
+
+for(const [width,height] of [[1280,720],[390,844]]){
+  test(`turned bar meets the runner floor without a gap at ${width}x${height}`,()=>{
+    const {ctx,run,stack}=scene(width,height);
+    const points=[];
+    ctx.roundRect=(x,y,w,h)=>{
+      const m=ctx.getTransform();
+      points.push([m.a*(x+w)+m.c*y+m.e,m.b*(x+w)+m.d*y+m.f]);
+    };
+    run(`destination='runner';
+      bridge={at:enterStyles.stand.at,...planTransition(stages.tow,runnerStage)};
+      Object.assign(fx,{open:1,fill:.9,dive:.3});
+      track()`);
+    const [edgeX,edgeY]=points.at(-1);
+    const m=ctx.getTransform();
+    let path=[],floor;
+    ctx.beginPath=()=>{path=[]};
+    ctx.lineTo=(x,y)=>path.push([x,y]);
+    ctx.fill=()=>{if(ctx.fillStyle==='#40ff70'&&path.length===27)floor=path};
+    run("bridge.course.render(courseView('enter',0,bridge.at))");
+    assert.ok(Math.abs(m.a*floor[0][0]+m.e-edgeX)<.01);
+    assert.ok(Math.abs(m.d*floor[0][1]+m.f-edgeY)<.01);
+    for(const open of [.25,.5,.75,1]){
+      floor=null;
+      run("bridge.course.render({...courseView('enter',0,3),open:"+open+'})');
+      assert.ok(m.d*floor.at(-1)[1]+m.f>=height*2);
+    }
+    assert.equal(stack.length,0);
+    assert.equal(run('bridge.course.state.dist'),0);
+  });
 }
 
 test('squash and stretch keep both grips and planted feet fixed',()=>{
@@ -57,7 +91,7 @@ test('squash and stretch keep both grips and planted feet fixed',()=>{
 
 test('the completed pipe outlet stops at 90% of the loading bar',()=>{
   const {run,ctx}=scene(1280,720);
-  run("prepare(stages.findIndex(s=>s.mode==='pipes'));fx.detail=1;playStage()");
+  run("prepare('pipes');fx.detail=1;playStage()");
   const cfg=run('window.PLUMBING_CONFIG'),game=run('mini');
   for(const [r,col] of cfg.scramble){
     game.down((col-2)*cfg.cell,(r-1)*cfg.cell);
@@ -76,8 +110,9 @@ test('the completed pipe outlet stops at 90% of the loading bar',()=>{
 for(const [w,h] of [[1280,720],[390,844]]){
   test('bridge lands on each game character at '+w+'x'+h,()=>{
     const {run,stack}=scene(w,h);
-    for(let i=1;i<run('stages.indexOf(runnerStage)');i++){
-      const spot=run('destination='+i+';prepare(destination);fx.detail=1;playStage();draw(0);heroSpot');
+    for(const i of run('stageIds()')){
+      if(i==='runner')continue;
+      const spot=run('destination="'+i+'";prepare(destination);fx.detail=1;playStage();draw(0);heroSpot');
       const [x,y,height]=run('landing()');
       assert.ok(spot,'missing hero in '+i);
       assert.ok(Math.hypot(spot.x-x,spot.y-y)<4,'position in '+i+' '+JSON.stringify(spot));
@@ -87,10 +122,82 @@ for(const [w,h] of [[1280,720],[390,844]]){
   });
 }
 
-test('all ten flat games lead to an endless runner loop',()=>{
+for(const dodge of [true,false]){
+  test('runner obstacle fades after '+(dodge?'a dodge':'knockback'),()=>{
+    const {run,ctx}=scene(1280,720);
+    run('prepare("runner");fx.detail=1;playStage();mini.state.obstacles.length=1');
+    if(dodge)run('mini.key("ArrowRight")');
+    const ob=run('mini.state.obstacles[0]');
+    for(let i=0;i<240&&!ob.passed;i++)run('mini.update(1/120)');
+    assert.ok(ob.passed&&Math.abs(ob.exitZ)<50);
+    assert.equal(run('mini.state.speed<0'),!dodge);
+    function opacity(){
+      let alpha=0;
+      ctx.fill=()=>{if(ctx.fillStyle==='#401714')alpha=ctx.globalAlpha};
+      run('draw(0)');
+      return alpha;
+    }
+    assert.equal(opacity(),1);
+    run('mini.update(window.RUNNER_CONFIG.obstacleFadeSeconds/2)');
+    assert.ok(Math.abs(opacity()-.5)<.001);
+    run('mini.update(window.RUNNER_CONFIG.obstacleFadeSeconds/2+.01)');
+    assert.equal(opacity(),0);
+  });
+}
+
+test('all ten flat games lead to an endless loop of 3D games',()=>{
   const {run,stack}=scene(1280,720);
-  for(let i=1;i<=11;i++)assert.equal(run('nextStage('+i+')'),Math.min(i+1,11));
-  run('prepare(11);fx.detail=1;playStage();draw(0)');
+  const seen=[run('firstStage()')];
+  while(seen.length<15)seen.push(run('nextStage("'+seen.at(-1)+'")'));
+  assert.deepEqual(seen,['pull','drop','lights','arrows','timing','hammer','path','balance','pipes','tow',
+    'runner','tower','runner','tower','runner']);
+  run('prepare("runner");fx.detail=1;playStage();draw(0)');
   assert.equal(run('mode'),'runner');
   assert.equal(stack.length,0);
 });
+test('games can be reordered by id alone, and a 3D game may lead back to a flat one',()=>{
+  const {run,stack}=scene(1280,720);
+  run("stageOrder.once=['timing','tower','pull'];stageOrder.loop=['runner']");
+  assert.deepEqual([...run('stageIds()')],['timing','tower','pull','runner']);
+  assert.deepEqual(['timing','tower','pull','runner'].map(id=>run('nextStage("'+id+'")')),
+    ['tower','pull','runner','runner']);
+  for(const [from,to] of [['timing','tower'],['tower','pull'],['pull','runner'],['runner','runner'],['runner','tower']]){
+    run(`stage=destination='${from}';prepare(stage);fx.detail=1;playStage();draw(0);destination='${to}';state('change');
+      bridge={at:0,beat:1,remaining:1,completed:1,from:heroSpot||{x:0,y:0,h:70},
+        ...planTransition(stages[stage],stages[destination])}`);
+    for(const at of [0,.2,.5,.99,1.5,2.4,2.6,2.9])run('bridge.at='+at+';draw(0)');
+    run('prepare(destination,bridge.course);bridge.at=3.5;draw(0);bridge=null');
+    assert.equal(run('stage'),to);
+    assert.equal(stack.length,0);
+  }
+});
+test('3D games only name shared transition styles',()=>{
+  const {run}=scene(1280,720);
+  for(const id of run('Object.keys(stages)').filter(id=>run('is3D(stages["'+id+'"])'))){
+    const t=run('stages["'+id+'"].transition');
+    assert.ok(run('enterStyles')[t.enter]&&run('exitStyles')[t.exit]);
+    if(t.again)assert.ok(run('enterStyles')[t.again]);
+  }
+  assert.equal(run('planTransition(stages.runner,stages.runner).stands'),false);
+  assert.equal(run('planTransition(stages.tower,stages.runner).timing.beats'),8);
+  assert.equal(run('planTransition(stages.pull,stages.drop).timing.beats'),4);
+});
+for(const [w,h] of [[1280,720],[390,844]]){
+  test('the round bar draws its wall and green fill through the whole turn at '+w+'x'+h,()=>{
+    const {run,ctx,stack}=scene(w,h);
+    let path=[],fills=[];
+    ctx.beginPath=()=>{path=[]};
+    ctx.lineTo=(x,y)=>{assert.ok(Number.isFinite(x)&&Number.isFinite(y));path.push([x,y])};
+    ctx.fill=()=>fills.push([ctx.fillStyle,path]);
+    run("prepare('tower');fx.detail=1;playStage()");
+    for(const phase of ['enter','play','exit'])for(const progress of phase==='play'?[1]:[0,.3,.6,.9,1]){
+      fills=[];
+      run(`mini.render(courseView('${phase}',${progress},3.5))`);
+      const body=fills.find(([color,p])=>color==='#40ff70'&&p.length===35)?.[1];
+      assert.ok(body,'no fill in '+phase+' '+progress);
+      // The fill spans a real width and continues past the edge of the screen.
+      assert.ok(Math.hypot(body[0][0]-body.at(-1)[0],body[0][1]-body.at(-1)[1])>50);
+    }
+    assert.equal(stack.length,0);
+  });
+}

@@ -40,21 +40,32 @@ function burst(x,y,n=32){
 let audio,output,muted=false;
 let epoch=0,step=0,bridge=null;
 let round=0,bpm=96,rate=1;
-let time=0,mode='load',stage=0,elapsed=0,limit=0;
-const stages=[
-  {mode:'ready',name:'게임 선택',hint:'90%에서 클릭'},
-  {mode:'pull',name:'줄 당기기',limit:6,hint:'초록색 밧줄을 잡고 오른쪽으로 당기세요'},
-  {mode:'drop',name:'블록 쌓기',limit:0,hint:'점선에 정렬되면 클릭'},
-  {mode:'lights',name:'전구 켜기',limit:17,hint:'누른 전구와 양옆이 반전됩니다. 모두 켜세요'},
-  {mode:'arrows',name:'화살표 따라 누르기',limit:10,hint:'왼쪽부터 순서대로 방향키나 화면 아래 화살표를 누르세요'},
-  {mode:'timing',name:'타이밍 맞추기',limit:16,hint:'움직이는 칸이 점선과 겹치면 클릭하거나 스페이스를 누르세요'},
-  ...extraStages,runnerStage
+let time=0,mode='load',stage='ready',elapsed=0,limit=0;
+// The first five games keep their state in this file; setup() resets it.
+const boardStages=[
+  {id:'pull',name:'줄 당기기',limit:6,fill:.16,foldAt:.72,timerY:-102,anchor:[-132,0,72],
+    draw:()=>rope(),hint:'초록색 밧줄을 잡고 오른쪽으로 당기세요'},
+  {id:'drop',name:'블록 쌓기',limit:0,upright:true,draw:()=>board(),
+    anchor(){const u=unit/scale;return [-216*u,-110*u,94*u]},hint:'점선에 정렬되면 클릭'},
+  {id:'lights',name:'전구 켜기',limit:17,timerY:237,anchor:[-36,141,76],
+    setup:()=>prepareLamps(),draw:()=>lamps(),hint:'누른 전구와 양옆이 반전됩니다. 모두 켜세요'},
+  {id:'arrows',name:'화살표 따라 누르기',limit:10,anchor:()=>[cellX(0),-88,84],
+    setup:()=>prepareRow(true),draw:()=>drawRow(),hint:'왼쪽부터 순서대로 방향키나 화면 아래 화살표를 누르세요'},
+  {id:'timing',name:'타이밍 맞추기',limit:16,timerY:264,anchor:()=>[cellX(0),-travel,64],
+    setup:()=>prepareRow(false),draw:()=>drawRow(),hint:'움직이는 칸이 점선과 겹치면 클릭하거나 스페이스를 누르세요'}
 ];
+// Look games up by id. stage-order.js decides when each one is played.
+const stages=Object.fromEntries([
+  {id:'ready',name:'게임 선택',hint:'90%에서 클릭'},
+  ...boardStages,...extraStages,runnerStage,towerStage
+].map(game=>[game.id,game]));
+for(const id of stageIds())if(!stages[id])throw new Error('Unknown game in stage-order.js: '+id);
 let mini=null;
-const miniActive=()=>mini&&mode===stages[stage].mode;
+const playing=()=>stage!=='ready'&&mode===stage;
+const miniActive=()=>mini&&playing();
 const initial={fill:0,depth:0,open:0,vertical:0,detail:0,separation:0,dive:0,loss:0,impact:0};
 const fx={...initial};
-let destination=1;
+let destination=firstStage();
 const cells=7;
 const kicks=Array.from({length:cells},()=>({v:0}));
 function state(name){
@@ -83,20 +94,25 @@ function advanceClock(dt){
 }
 const melody=[220,330,440,330,261.63,392,523.25,392];
 const flourish=[440,660,880,659.25,523.25,659.25,880,1320];
+// Longer bridges repeat the rise in the middle and keep the same cadence.
+const rise=[784,880,988,1174.66];
+const phraseFor=beats=>beats===4?flourish:[...flourish.slice(0,6),
+  ...Array.from({length:2*beats-8},(_,i)=>rise[i%4]),880,1320];
 function music(){
   const now=time, half=30/bpm;
   for(;epoch+step*half<=now+.06;step++){
     const delay=epoch+step*half-now;
     if(delay<-.04)continue;
     const i=bridge ? step-bridge.first : -1;
-    if(i>=8)break;
+    const phrase=bridge?.phrase||flourish;
+    if(i>=phrase.length)break;
     const wait=Math.max(0,delay);
     if((i<0?step:i)%2===0)note(154,.23,.1,43,wait);
-    const pitch=i<0 ? melody[step%8] : flourish[i];
+    const pitch=i<0 ? melody[step%8] : phrase[i];
     note(pitch,i<0 ? .21 : half*1.6,i<0 ? .035 : .055,pitch,wait,'triangle');
     if(i===2)note(110,half*2,.08,880,wait);
     if(i===4)note(880,half*2,.065,165,wait);
-    if(i===6)note(220,half*2,.08,220,wait);
+    if(i===phrase.length-2)note(220,half*2,.08,220,wait);
   }
 }
 
@@ -105,24 +121,25 @@ function start(){
   gsap.killTweensOf([fx,...kicks]);
   Object.assign(fx,initial);
   kicks.forEach(k=>k.v=0);
-  stage=round=step=elapsed=limit=time=0;
-  stageLabel.textContent=stages[0].name;
+  stage='ready';
+  round=step=elapsed=limit=time=0;
+  stageLabel.textContent=stages.ready.name;
   mini=null;
   bpm=96;rate=1;drag=null;hover=-1;sparks=[];
   canvas.dataset.round=0;
   canvas.dataset.bpm=bpm;
-  canvas.setAttribute('aria-label',stages[0].hint);
+  canvas.setAttribute('aria-label',stages.ready.hint);
   state('load');
   gsap.to(fx,{fill:.9,duration:2.4,ease:'power1.inOut',onComplete:()=>state('ready')});
 }
 function enter(){
   state('enter');note(85,.75,.18,644);
-  destination=1;
+  destination=firstStage();
   stageAnimation=gsap.timeline().to(fx,{depth:1,duration:.5,ease:'power2.out'})
     .call(()=>note(120,.95,.11,1240))
     .to(fx,{dive:1,duration:1.42,ease:'power2.inOut'})
     .call(()=>{
-      prepare(1);
+      prepare(destination);
       epoch=time+.025;
       gsap.to(fx,{detail:1,duration:.52,ease:'power2.out',onComplete:playStage});
     });
@@ -146,14 +163,16 @@ function zoomTrails(x,reach,phase,power){
 }
 
 function track(){
+  const turn=bridge?.stands?clamp((bridge.at-2)/(bridge.enter.at-2)):0;
+  const roll=turn*turn*(3-2*turn);
   const p=fx.dive, u=unit/scale;
   const mix=(a,b)=>a+(b-a)*p;
-  const v=mix(fx.vertical,destination===2?1:0);
+  const v=mix(fx.vertical,stages[destination].upright?1:0);
   const opened=mix(fx.open,1);
   const d=fx.depth*(1-p);
   const length=(642+158*opened)*(1-v)+410*u*v;
   const height=(48+36*opened)*(1-v)+170*u*v;
-  const radius=(4+38*opened)*(1-v)+12*u*v;
+  const radius=((4+38*opened)*(1-v)+12*u*v)*(1-roll);
   const inset=7-2*opened;
   const inside=length-2*inset;
   const end=length/2, top=-height/2;
@@ -165,17 +184,18 @@ function track(){
   const shown=length+Math.min(reach,fx.open*reach+inside*9*p);
   const left=end-shown;
   const phase=bridge?clamp((bridge.at-1)/2):0;
-  const emphasis=phase>0&&phase<1?Math.sin(Math.PI*phase):0;
+  const emphasis=phase>0&&phase<1?Math.sin(Math.PI*phase)*(1-roll):0;
   const push=emphasis*emphasis;
   const thickness=1-.4*emphasis+.88*push;
   c.save();
   c.translate(0,43*u*v);
-  c.rotate(-Math.PI/2*v-d*.18);
+  c.rotate(-Math.PI/2*(v+roll)-d*.18);
   c.transform(1+.12*d,0,.24*d,1+.08*d,0,0);
-  if(push){
+  if(push||roll){
     // Follow the last division into the gap, keeping the rounded cap in shot.
-    const zoom=1+.52*push*(1-p**4)**3;
-    const pan=end*(1-zoom)-length*.14*push*(1-p);
+    // At the handoff both the cap and the green edge match the road projection.
+    const zoom=mixAt(1+.52*push*(1-p**4)**3,(standingBar.front-standingBar.top)/(end-boundary),roll);
+    const pan=mixAt(end-length*.14*push*(1-p),-standingBar.top,roll)-end*zoom;
     zoomTrails((boundary*zoom+pan)*.7,reach-length,phase,push);
     c.translate(pan,0);
     c.scale(zoom,1);
@@ -224,7 +244,7 @@ function track(){
   // As the camera follows the filled edge, minor divisions become major ones.
   if(opened>0){
     c.save();
-    c.globalAlpha*=opened;
+    c.globalAlpha*=opened*(1-roll);
     const base=-top*thickness+5;
     const spacing=inside*(1+9*p)/10;
     function divisions(step,alpha,size){
@@ -250,15 +270,10 @@ function track(){
   c.restore();
 }
 // Both halves of the leap use the same four-beat clock as the bar.
-function landing(){
-  const u=unit/scale;
-  if(destination===1)return [-132,0,72];
-  if(destination===2)return [-216*u,-110*u,94*u];
-  if(destination===3)return [-36,141,76];
-  if(destination===4)return [cellX(0),-88,84];
-  if(destination===5)return [cellX(0),-travel,64];
-  return stages[destination].anchor;
+function anchorOf(game){
+  return typeof game.anchor==='function'?game.anchor():game.anchor;
 }
+const landing=()=>anchorOf(stages[destination]);
 function flightPoint(t){
   const {x,y}=bridge.from;
   const a=clamp((t-.32)/1.68), b=clamp(t-2);
@@ -292,7 +307,7 @@ function progressType(t,n){
   const slot=c.measureText(prefix).width;
   const width=fixed+(slot+digit-fixed)*reveal+56;
   // Slide into the clear space beside a vertical board, staying upright.
-  const vertical=fx.vertical+(Number(destination===2)-fx.vertical)*fx.dive;
+  const vertical=fx.vertical+(Number(!!stages[destination].upright)-fx.vertical)*fx.dive;
   const above=h/scale>1200;
   const shift=vertical**3,side=above?0:shift;
   const boardEdge=115*unit/scale;
@@ -363,7 +378,7 @@ function drawBridge(){
   const t=bridge.at;
   if(t<.32||t>=3.4)return;
   // Land when the road reaches full depth, just before the runner takes over.
-  const flightTime=u=>bridge.course&&u>2?2+(u-2)/1.24:u;
+  const flightTime=u=>bridge.course&&u>2?2+(u-2)/(landAt-2):u;
   const [x,y]=flightPoint(flightTime(t)),[dx,,targetHeight]=landing();
   const tail=Math.min(.43,t-.32,3.4-t);
   const hit=clamp(t-2);
@@ -386,7 +401,7 @@ function drawBridge(){
 }
 
 // All stages share a track. Each one starts inside the previous 10% gap.
-const initialFill=n=>n===1?.16:(stages[n].fill||0);
+const initialFill=id=>stages[id].fill||0;
 let pull,drag,bulbs,placed,block,fall,aligned,phase;
 const pieces=[];
 for(let k=0;k<4;k++){
@@ -400,27 +415,25 @@ for(let k=0;k<4;k++){
 }
 pieces.push({x:0,y:0,cells:[[0,0],[1,0],[2,0],[3,0]]});
 
-function nextStage(current){
-  return Math.min(current+1,stages.length-1);
+function prepareLamps(){
+  lampTarget=3;lampStart=-36;lampTime=-1;
+  bulbs=Array(cells).fill(1);
+  // Construct every puzzle by applying reversible moves to the solved row.
+  const switches=round<3?[0,2,3,6]:[0,1,2,3,4,5,6].filter(()=>Math.random()<.55);
+  if(switches.length<3)switches.splice(0,switches.length,1,3,5);
+  switches.forEach(toggle);
 }
-function prepare(n,prepared){
-  stage=n;state('opening');elapsed=0;
+function prepare(id,prepared){
+  const game=stages[id];
+  stage=id;state('opening');elapsed=0;
   heroSpot=null;
-  stageLabel.textContent=stages[n].name;
+  stageLabel.textContent=game.name;
   clearControls();
-  Object.assign(fx,{vertical:n===2?1:0,open:1,depth:0,dive:0,fill:initialFill(n),
+  Object.assign(fx,{vertical:game.upright?1:0,open:1,depth:0,dive:0,fill:initialFill(id),
     separation:0,detail:0,impact:0});
-  mini=prepared||stages[n].create?.()||null;
+  mini=prepared||game.create?.()||null;
   drag=null;pull=.16;placed=0;phase=0;fall=0;block=-2;aligned=false;
-  if(n===4||n===5)prepareRow(n);
-  if(n===3){
-    lampTarget=3;lampStart=-36;lampTime=-1;
-    bulbs=Array(cells).fill(1);
-    // Construct every puzzle by applying reversible moves to the solved row.
-    const switches=round<3?[0,2,3,6]:[0,1,2,3,4,5,6].filter(()=>Math.random()<.55);
-    if(switches.length<3)switches.splice(0,switches.length,1,3,5);
-    switches.forEach(toggle);
-  }
+  game.setup?.();
   gsap.killTweensOf([cord,...kicks]);
   kicks.forEach(k=>k.v=0);
   Object.assign(cord,{stretch:0,y:0,gripTime:-1});
@@ -433,21 +446,21 @@ function playStage(){
   const game=stages[stage];
   limit=game.limit/Math.sqrt(rate);
   canvas.setAttribute('aria-label',game.hint);
-  state(game.mode);
+  state(game.id);
   if(mini?.cursor)canvas.style.cursor=mini.cursor;
 }
-function selectStage(n){
+function selectStage(id){
   // A menu switch replaces the current attempt, even mid-drop or mid-transition.
   stageAnimation?.kill();
   bridge?.tl.kill();
   bridge=null;
   gsap.killTweensOf([fx,row]);
   Object.assign(fx,initial);
-  destination=n;
+  destination=id;
   hover=-1;sparks=[];limit=0;
-  prepare(n);
+  prepare(id);
   enableAudio();
-  gsap.to(fx,{detail:1,duration:.32,ease:'power2.out',onComplete(){
+  gsap.to(fx,{detail:1,duration:stages[id].selectSeconds||.32,ease:'power2.out',onComplete(){
     epoch=time;step=0;
     playStage();
   }});
@@ -461,12 +474,13 @@ function finish(){
   const first=Math.max(step,Math.ceil((time-epoch)*2/beat));
   const start=epoch+first*beat/2;
   const tl=gsap.timeline({paused:true});
-  bridge={tl,start,first,beat,at:0,pressed:time,completed:round,from:heroSpot||{x:316,y:0,h:70}};
-  // Preview the actual next road during the leap without advancing its gameplay.
-  if(stages[destination]===runnerStage)bridge.course=runnerStage.create();
+  // The plan creates the next course, so the leap can preview it without playing it.
+  bridge={tl,start,first,beat,at:0,pressed:time,completed:round,from:heroSpot||{x:316,y:0,h:70},
+    ...planTransition(stages[stage],stages[destination])};
+  bridge.phrase=phraseFor(bridge.timing.beats);
   // Immediate tactile feedback, then one bar in beat units: fold, fly, land.
   note(440,.18,.06,660);
-  if(stage===1){
+  if(stage==='pull'){
     burst(edge(),0,22);
     note(1850,.11,.17,66,0,'triangle');
     note(175,.19,.14,38);
@@ -475,15 +489,18 @@ function finish(){
   }else{
     tl.to(fx,{fill:.9,duration:.76,ease:'power2.inOut'},.12);
   }
-  const foldAt=stage===1 ? .72 : .26;
+  const foldAt=stages[stage].foldAt??.26;
   tl.to(fx,{detail:0,duration:1-foldAt,ease:'power2.in'},foldAt)
-    .to(fx,{dive:1,duration:2,ease:'power2.inOut'},1);
+    .to(fx,{dive:bridge.stands ? .3 : 1,duration:bridge.stands?1:2,ease:'power2.inOut'},1);
 }
 function advanceBridge(){
   const b=bridge;
-  b.at=clamp((time-b.start)/b.beat,0,4);
+  const {beats}=b.timing;
+  const clock=clamp((time-b.start)/b.beat,0,beats);
+  b.remaining=(beats-clock)*b.beat;
+  b.at=b.timing.at(clock);
   if(mode==='change'){
-    if(stage===1)fx.separation=clamp((time-b.pressed)/(b.start+b.beat-b.pressed));
+    if(stage==='pull')fx.separation=clamp((time-b.pressed)/(b.start+b.beat-b.pressed));
     b.tl.time(b.at);
     if(b.at>=3){
       b.tl.kill();
@@ -492,7 +509,7 @@ function advanceBridge(){
   }
   if(b.at>=3)fx.detail=1-(4-b.at)**3;
   if(b.at>=4){
-    epoch=b.start+4*b.beat;step=0;bridge=null;
+    epoch=b.start+beats*b.beat;step=0;bridge=null;
     playStage();
   }
 }
@@ -693,9 +710,9 @@ const arrowCodes=['ArrowLeft','ArrowUp','ArrowDown','ArrowRight'];
 const keyX=i=>(i-1.5)*128;
 const keyY=204;
 const row={};
-function prepareRow(n){
+function prepareRow(withKeys){
   Object.assign(row,{keys:[],lastKey:-1,pressed:-1,miss:-1,y:-travel,start:0,spawn:-1,hop:-1,from:cellX(0)});
-  if(n!==4)return;
+  if(!withKeys)return;
   // Include each direction at least once, with a fresh order every time.
   row.keys=[0,1,2,3];
   while(row.keys.length<cells)row.keys.push(Math.floor(Math.random()*4));
@@ -716,7 +733,7 @@ function arrowRunnerX(){
   return mixAt(row.from,cellX(Math.min(placed,cells-1)),easeOut((time-row.hop)*rate/.25));
 }
 function fillCell(){
-  if(stage===4)row.from=arrowRunnerX();
+  if(stage==='arrows')row.from=arrowRunnerX();
   const i=placed++;
   row.hop=time;
   row.miss=-1;
@@ -825,7 +842,7 @@ function movingCell(x,miss){
   c.restore();
 }
 function drawRow(){
-  const arrows=stage===4, s=fx.detail;
+  const arrows=stage==='arrows', s=fx.detail;
   const miss=time-row.miss<.2;
   const pulse=beatKick();
   c.save();
@@ -907,8 +924,8 @@ function update(dt){
     music();
     return;
   }
-  if(stage&&!['lost','over','retry'].includes(mode))music();
-  if((stage&&mode===stages[stage].mode)||mode==='fall'){
+  if(stage!=='ready'&&!['lost','over','retry'].includes(mode))music();
+  if(playing()||mode==='fall'){
     elapsed+=dt;
     if(limit&&elapsed>=limit)return fail();
   }
@@ -923,66 +940,62 @@ function update(dt){
   }
 }
 
+function drawTimer(y){
+  if(!limit||bridge)return;
+  const left=clamp(1-elapsed/limit);
+  line(-150,y,150,y,'#09371d',4);
+  line(-150,y,-150+300*left,y,green,4);
+}
+function drawFlat(active){
+  const shown=bridge&&bridgeView(bridge,mode==='change',active,stages[destination],mini);
+  if(shown?.stage.backdrop)shown.course.render(shown.view);
+  if(active.upright)c.translate(0,9*fx.impact*unit/scale);
+  if(bridge){
+    progressType(bridge.at,bridge.completed);
+    orbit(bridge.at);
+  }
+  if(shown&&!shown.stage.backdrop)shown.course.render(shown.view);
+  const covered=shown?shown.solid?1:shown.view.open:0;
+  c.save();
+  if(mini?.tilt)c.rotate(mini.tilt()*fx.detail);
+  if(covered<.5){
+    c.globalAlpha*=1-2*covered;
+    track();
+  }
+  c.restore();
+  c.globalAlpha*=fx.detail;
+  if(is3D(active)||fx.detail<=0)return;
+  active.draw?.();
+  if(mini){
+    c.save();
+    if(bridge||mode==='opening'){
+      const [x,y]=mode==='opening'?anchorOf(active):[316,0];
+      const s=fx.detail;
+      c.translate(x*(1-s),y*(1-s));
+      c.scale(s,s);
+    }
+    mini.draw();
+    c.restore();
+  }
+  drawTimer(active.timerY??276);
+}
+
 function draw(dt){
   const W=w/scale,H=h/scale;
   c.fillStyle='black';c.fillRect(-W/2,-H/2,W,H);
   c.save();
   c.globalAlpha=1-fx.loss*.88;
-  const inRunner=stages[stage]===runnerStage;
-  if(inRunner&&!bridge){
-    mini.render(4*fx.detail);
-    c.restore();
-    return;
-  }
-  // Fold the finish into the bar, then unfold the next road under the jumper.
-  let road=0;
-  if(bridge?.course){
-    const t=bridge.at;
-    const leaving=inRunner&&mode==='change'&&t<1;
-    const u=leaving?clamp((1-t)/.68):clamp((t-2.35)/.89);
-    road=u*u*(3-2*u);
-    if(road>0){
-      const course=leaving?mini:bridge.course;
-      course.render(leaving?4:t,{open:road,hideHero:leaving&&t>=.32,
-        lead:leaving?0:(4-t)*bridge.beat});
-    }
-  }
-  if(stage===2)c.translate(0,9*fx.impact*unit/scale);
-  if(bridge){
-    progressType(bridge.at,bridge.completed);
-    orbit(bridge.at);
-  }
-  c.save();
-  if(mini?.tilt)c.rotate(mini.tilt()*fx.detail);
-  if(road<.5){
-    c.globalAlpha*=1-2*road;
-    track();
-  }
-  c.restore();
-  c.globalAlpha*=fx.detail;
-  if(!inRunner&&fx.detail>0){
-    if(stage===1)rope();
-    if(stage===2)board();
-    if(stage===3)lamps();
-    if(stage===4||stage===5)drawRow();
-    if(mini){
-      c.save();
-      if(bridge||mode==='opening'){
-        const [x,y]=mode==='opening'?stages[stage].anchor:[316,0];
-        const s=fx.detail;
-        c.translate(x*(1-s),y*(1-s));
-        c.scale(s,s);
-      }
-      mini.draw();
-      c.restore();
-    }
-    if(limit&&!bridge){
-      const left=clamp(1-elapsed/limit);
-      const y=mini||stage===4?276:stage===1?-102:stage===5?264:237;
-      line(-150,y,150,y,'#09371d',4);
-      line(-150,y,-150+300*left,y,green,4);
-    }
-  }
+  const active=stages[stage];
+  if(is3D(active)&&!bridge){
+    // A lost course dissolves into the flat bar that restarts the game.
+    const gone=mode==='retry'?1-fx.detail:0;
+    const alpha=c.globalAlpha;
+    c.globalAlpha=alpha*(1-gone);
+    mini.render(stageView(gone?1:fx.detail));
+    drawTimer(active.timerY);
+    c.globalAlpha=alpha*gone;
+    if(gone)track();
+  }else drawFlat(active);
   c.restore();
   if(bridge)drawBridge();
   if(fx.loss)retryIcon();
