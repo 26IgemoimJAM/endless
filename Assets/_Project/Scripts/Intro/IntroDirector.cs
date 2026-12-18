@@ -84,6 +84,7 @@ namespace Endless.Intro
         DepthOfField dof;
 
         public bool IsWaitingForClick => phase == Phase.Waiting;
+        bool musicCued;
 
         void Awake()
         {
@@ -179,6 +180,7 @@ namespace Endless.Intro
                         barRestPos = bar.anchoredPosition;
                         lastPercent = Mathf.FloorToInt(stallProgress * 100f);
                         if (game != null) game.Synth.Note(70f, chargeDuration + .3f, .08f, 420f);
+                        musicCued = false;
                         Enter(Phase.Charging);
                     }
                     break;
@@ -194,6 +196,12 @@ namespace Endless.Intro
                         game.Synth.Note(260f + (pct - 90) * 70f, .07f, .07f, 200f + (pct - 90) * 90f, 0f, Wave.Triangle);
                     lastPercent = pct;
                     ShakeBar(.08f + Mathf.Pow(n, 2.2f));
+                    // Start the BGM from its very beginning so its first beat lands on the burst.
+                    if (game != null && !musicCued && chargeDuration + peakHold - phaseTime <= game.MusicLead)
+                    {
+                        game.CueMusic();
+                        musicCued = true;
+                    }
                     if (n >= 1f) Enter(Phase.Peak);
                     break;
                 }
@@ -201,7 +209,8 @@ namespace Endless.Intro
                 case Phase.Peak:
                     // A held breath at 99 % before it gives.
                     ShakeBar(1.25f);
-                    if (phaseTime >= peakHold) Burst();
+                    // Burst on the music's first beat (give up waiting after a moment).
+                    if (phaseTime >= peakHold && (game == null || game.MusicOnFirstBeat || phaseTime >= peakHold + .5f)) Burst();
                     break;
 
                 case Phase.Reboot:

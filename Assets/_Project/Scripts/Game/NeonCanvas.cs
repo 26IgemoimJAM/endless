@@ -108,13 +108,13 @@ namespace Endless.Game
         static int Segments(float r) => r < .5f ? 1 : Mathf.Clamp(Mathf.CeilToInt(r / 3f), 4, 12);
 
         /// <summary>Clockwise (on screen) outline of a rounded rect. Radii: top-left, top-right, bottom-right, bottom-left.</summary>
-        static void RoundRectPath(List<Vector2> o, float x, float y, float w, float h, float tl, float tr, float br, float bl)
+        static void RoundRectPath(List<Vector2> o, float x, float y, float w, float h, float tl, float tr, float br, float bl, int segments = 0)
         {
             o.Clear();
             float lim = Mathf.Min(w, h) / 2f;
             tl = Mathf.Clamp(tl, 0f, lim); tr = Mathf.Clamp(tr, 0f, lim);
             br = Mathf.Clamp(br, 0f, lim); bl = Mathf.Clamp(bl, 0f, lim);
-            int s = Segments(Mathf.Max(Mathf.Max(tl, tr), Mathf.Max(br, bl)));
+            int s = segments > 0 ? segments : Segments(Mathf.Max(Mathf.Max(tl, tr), Mathf.Max(br, bl)));
             Corner(o, x + tl, y + tl, tl, Mathf.PI, s);
             Corner(o, x + w - tr, y + tr, tr, 1.5f * Mathf.PI, s);
             Corner(o, x + w - br, y + h - br, br, 0f, s);
@@ -181,9 +181,12 @@ namespace Endless.Game
                 Rect(x - hw, y - hw, w + width, h + width, r + hw, color);
                 return;
             }
-            RoundRectPath(path, x - hw, y - hw, w + width, h + width, r + hw, r + hw, r + hw, r + hw);
+            // Both outlines need the same point count for the strip: use the outer corner's.
+            float ro = Mathf.Min(r + hw, Mathf.Min(w + width, h + width) / 2f);
+            int segments = Segments(ro);
+            RoundRectPath(path, x - hw, y - hw, w + width, h + width, r + hw, r + hw, r + hw, r + hw, segments);
             float ri = Mathf.Max(0f, r - hw);
-            RoundRectPath(path2, x + hw, y + hw, w - width, h - width, ri, ri, ri, ri);
+            RoundRectPath(path2, x + hw, y + hw, w - width, h - width, ri, ri, ri, ri, segments);
             if (path.Count != path2.Count) { Rect(x - hw, y - hw, w + width, h + width, r + hw, color); return; }
             Strip(path, path2, 0f, c);
         }

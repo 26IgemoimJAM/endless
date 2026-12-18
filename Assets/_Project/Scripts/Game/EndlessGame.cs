@@ -88,6 +88,7 @@ namespace Endless.Game
             BuildCamera();
             BuildVolume();
             BuildFlash();
+            BuildMusic();
             SetActiveView(false);
         }
 
@@ -124,7 +125,7 @@ namespace Endless.Game
             volume.isGlobal = true;
             volume.priority = 10f;
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
-            var bloom = profile.Add<Bloom>(true);
+            bloom = profile.Add<Bloom>(true);
             bloom.intensity.Override(.85f);
             bloom.threshold.Override(.85f);
             bloom.scatter.Override(.55f);
@@ -187,6 +188,7 @@ namespace Endless.Game
             tw.Tick(dt);
             Step(dt);
             UpdateCamera(dt);
+            UpdateBeat();
             cv.Begin();
             Draw(dt);
             cv.End();
@@ -209,6 +211,7 @@ namespace Endless.Game
         {
             tw.KillAll();
             synth.StopAll();
+            if (HasBgm) music.Stop();
             State("idle");
             SetActiveView(false);
         }
@@ -259,6 +262,7 @@ namespace Endless.Game
             if (Input.GetKeyDown(KeyCode.M))
             {
                 synth.Muted = !synth.Muted;
+                if (HasBgm) music.mute = synth.Muted;
                 synth.Note(660f);
             }
             if (mode == "burst" || mode == "idle") return;
@@ -370,6 +374,7 @@ namespace Endless.Game
             chroma.intensity.value = .08f;
             lens.intensity.value = 0f;
             State("load");
+            if (HasBgm && !music.isPlaying) StartMusic(0f);
             tw.To(fx, () => fx.fill, v => fx.fill = v, .9f, 2.4f, Ease.Power1InOut, done: () => State("ready"));
         }
 
@@ -457,8 +462,9 @@ namespace Endless.Game
             }
             else
             {
-                tl.To(() => fx.detail, v => fx.detail = v, 0f, .42f / rate, Ease.Power2InOut, .38f / rate,
-                    begin: () => fx.fill = .9f);
+                // The block and lamp stages never fill the bar, so keep it as it is: snapping the
+                // fill to 90% here (as the prototype did) flashed an almost full bar before the dive.
+                tl.To(() => fx.detail, v => fx.detail = v, 0f, .42f / rate, Ease.Power2InOut, .38f / rate);
             }
             DiveInto(next, tl);
         }
@@ -478,6 +484,7 @@ namespace Endless.Game
         void PowerOff()
         {
             State("off");
+            StopMusic(.4f);
             synth.Note(1400f, .22f, .05f, 90f, 0f, Wave.Triangle);
             synth.Note(55f, .35f, .12f, 30f);
             tw.Kill(fx);
@@ -523,6 +530,7 @@ namespace Endless.Game
 
         void Music()
         {
+            if (HasBgm) return; // the BGM replaces the prototype's synth loop
             if (time < nextBeat) return;
             nextBeat = time + 30f / bpm;
             if (beat % 2 == 0) synth.Note(154f, .23f, .1f, 43f);

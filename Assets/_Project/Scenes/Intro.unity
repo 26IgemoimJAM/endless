@@ -4099,7 +4099,7 @@ MonoBehaviour:
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
-    m_MaxSize: 40
+    m_MaxSize: 64
     m_Alignment: 3
     m_AlignByGeometry: 0
     m_RichText: 1
@@ -5958,6 +5958,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d8ebf0750faa38043909b39b498dec59, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Endless.Game.EndlessGame
+  bgm: {fileID: 8300000, guid: be8f3f61deeb7034bae73f78178d66a6, type: 3}
+  bgmBpm: 115
+  bgmFirstBeat: 0.521
+  bgmVolume: 0.6
+  beatScale: 0.022
   neonMaterial: {fileID: 2100000, guid: 0ef33b9dd9be1c040bb5d8c78078c2f8, type: 2}
   playOnStart: 0
   fieldOfView: 30
@@ -7802,7 +7807,7 @@ MonoBehaviour:
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
-    m_MaxSize: 40
+    m_MaxSize: 64
     m_Alignment: 3
     m_AlignByGeometry: 0
     m_RichText: 1

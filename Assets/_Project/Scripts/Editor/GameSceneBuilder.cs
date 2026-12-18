@@ -13,6 +13,7 @@ namespace Endless.EditorTools
     {
         const string TestScenePath = "Assets/_Project/Scenes/GameTest.unity";
         const string MaterialPath = "Assets/_Project/Materials/Game/Neon.mat";
+        const string BgmPath = "Assets/_Project/Audio/BGM.mp3";
         /// <summary>Far below the room so the room never shows in the game camera.</summary>
         static readonly Vector3 GameOrigin = new Vector3(0f, -300f, 0f);
 
@@ -24,6 +25,7 @@ namespace Endless.EditorTools
             var so = new SerializedObject(game);
             so.FindProperty("neonMaterial").objectReferenceValue = NeonMaterial();
             so.FindProperty("playOnStart").boolValue = playOnStart;
+            so.FindProperty("bgm").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(BgmPath);
             so.ApplyModifiedPropertiesWithoutUndo();
             return game;
         }

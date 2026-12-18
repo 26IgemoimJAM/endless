@@ -74,6 +74,7 @@ namespace Endless.Game
         void Draw(float dt)
         {
             cv.Save();
+            ApplyBeat();
             cv.Alpha = 1f - fx.loss * .88f;
             if (stage == 2) cv.Translate(0f, 9f * fx.impact * unit / scale);
             DrawTrack();
