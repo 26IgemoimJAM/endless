@@ -128,6 +128,23 @@ function enter(){
     });
 }
 
+// Fixed phase offsets keep the speed lines continuous across frames and pauses.
+function zoomTrails(x,reach,phase,power){
+  c.save();
+  c.translate(x,0);
+  const alpha=c.globalAlpha*power;
+  for(let i=0;i<56;i++){
+    const angle=i*2.39996;
+    const dx=Math.cos(angle),dy=Math.sin(angle);
+    const t=(phase*1.65+i*.75488)%1;
+    const r=76+(reach*.58)*t*t;
+    const tail=r-(18+108*t*t)*(i%3===0?1:.48);
+    c.globalAlpha=alpha*4*t*(1-t)*(i%3===0 ? .52 : .28);
+    line(dx*tail,dy*tail,dx*r,dy*r,i%3===0?mint:green,1+t*2);
+  }
+  c.restore();
+}
+
 function track(){
   const p=fx.dive, u=unit/scale;
   const mix=(a,b)=>a+(b-a)*p;
@@ -147,14 +164,34 @@ function track(){
   const reach=Math.hypot(w,h)/scale+length;
   const shown=length+Math.min(reach,fx.open*reach+inside*9*p);
   const left=end-shown;
-  const fold=bridge?Math.sin(Math.PI*clamp((bridge.at-1)/2)):0;
-  const in2D=bridge&&!bridge.course;
-  const emphasis=in2D?fold:0;
-  const thickness=1-fold*(in2D ? .4 : .98);
+  const phase=bridge?clamp((bridge.at-1)/2):0;
+  const emphasis=phase>0&&phase<1?Math.sin(Math.PI*phase):0;
+  const push=emphasis*emphasis;
+  const thickness=1-.4*emphasis+.88*push;
   c.save();
   c.translate(0,43*u*v);
   c.rotate(-Math.PI/2*v-d*.18);
   c.transform(1+.12*d,0,.24*d,1+.08*d,0,0);
+  if(push){
+    // Follow the last division into the gap, keeping the rounded cap in shot.
+    const zoom=1+.52*push*(1-p**4)**3;
+    const pan=end*(1-zoom)-length*.14*push*(1-p);
+    zoomTrails((boundary*zoom+pan)*.7,reach-length,phase,push);
+    c.translate(pan,0);
+    c.scale(zoom,1);
+    // Successive outlines move past the camera on the two middle beats.
+    const outlineAlpha=c.globalAlpha;
+    c.save();
+    for(let i=0;i<3;i++){
+      const t=clamp((phase-.13*i)/.72);
+      if(!t||t===1)continue;
+      const spread=12*t+164*t*t;
+      c.globalAlpha=outlineAlpha*emphasis*(1-t)*.56;
+      const half=height*thickness/2+spread;
+      rect(left,-half,shown+spread,2*half,radius+spread,i===1?mint:green,1+2*t);
+    }
+    c.restore();
+  }
   c.save();
   c.scale(1,thickness);
   if(d>0){
@@ -174,16 +211,16 @@ function track(){
     rect(left+inset,top+inset,fillWidth,height-2*inset,[r,0,0,r],green);
     if(emphasis){
       c.globalAlpha*=emphasis;
+      const shine=c.createLinearGradient(boundary-112,0,boundary,0);
+      shine.addColorStop(0,'#a1ffc000');
+      shine.addColorStop(1,paper);
+      c.fillStyle=shine;
+      c.fillRect(boundary-112,top+inset,112,height-2*inset);
       line(boundary,top+inset,boundary,-top-inset,mint,5);
     }
   }
 
   c.restore();
-  if(fold>.7&&!in2D){
-    c.save();c.globalAlpha*=(fold-.7)/.3;
-    line(left,0,end,0,mint,1.6);
-    c.restore();
-  }
   // As the camera follows the filled edge, minor divisions become major ones.
   if(opened>0){
     c.save();
@@ -194,7 +231,7 @@ function track(){
       if(alpha<=0)return;
       c.save();c.globalAlpha*=alpha;
       for(let x=end-inset;x>=left;x-=step)
-        line(x,base,x,base+size*(1+fold*Math.sin(x*.05+7*p)),green,1.8);
+        line(x,base,x,base+size*(1+emphasis*Math.sin(x*.05+7*p)),green,1.8);
       c.restore();
     }
     divisions(spacing,1-p,12);
@@ -263,7 +300,8 @@ function progressType(t,n){
   const size=Math.min(3.38,available/width);
   const x=side*(boardEdge+465)/2;
   const lift=above?shift*(240*unit/scale+35*size-132):0;
-  const y=-132+96*(1-enter)-lift-85*leave;
+  const focus=Math.sin(Math.PI*clamp((t-1)/2))**2;
+  const y=-132+96*(1-enter)-lift-85*leave-47*focus;
   c.translate(x,y);
   c.scale(size,size);
   c.translate(-width/2,35);
@@ -324,15 +362,17 @@ function orbit(t){
 function drawBridge(){
   const t=bridge.at;
   if(t<.32||t>=3.4)return;
-  const [x,y]=flightPoint(t),[dx,,targetHeight]=landing();
+  // Land when the road reaches full depth, just before the runner takes over.
+  const flightTime=u=>bridge.course&&u>2?2+(u-2)/1.24:u;
+  const [x,y]=flightPoint(flightTime(t)),[dx,,targetHeight]=landing();
   const tail=Math.min(.43,t-.32,3.4-t);
   const hit=clamp(t-2);
   ripple(0,128,hit,184);
   ripple(0,128,clamp((hit-.12)*1.35),110);
-  flashLines(x,y,clamp((t-3)*2.8),92,mint);
+  flashLines(x,y,clamp((flightTime(t)-3)*2.8),92,mint);
   c.save();
   for(let i=4;i>=0;i--){
-    const u=t-tail*i/4,[px,py]=flightPoint(u);
+    const u=flightTime(t-tail*i/4),[px,py]=flightPoint(u);
     if(i&&tail<.05)continue;
     const dir=u<2?Math.sign(-bridge.from.x)||1:Math.sign(dx)||1;
     const size=mixAt(mixAt(bridge.from.h,134,easeOut((u-.32)/1.68)),targetHeight,clamp(u-2)**2);
@@ -422,6 +462,7 @@ function finish(){
   const start=epoch+first*beat/2;
   const tl=gsap.timeline({paused:true});
   bridge={tl,start,first,beat,at:0,pressed:time,completed:round,from:heroSpot||{x:316,y:0,h:70}};
+  // Preview the actual next road during the leap without advancing its gameplay.
   if(stages[destination]===runnerStage)bridge.course=runnerStage.create();
   // Immediate tactile feedback, then one bar in beat units: fold, fly, land.
   note(440,.18,.06,660);
@@ -444,18 +485,13 @@ function advanceBridge(){
   if(mode==='change'){
     if(stage===1)fx.separation=clamp((time-b.pressed)/(b.start+b.beat-b.pressed));
     b.tl.time(b.at);
-    if(b.at>=3&&!b.course){
+    if(b.at>=3){
       b.tl.kill();
-      prepare(destination);
+      prepare(destination,b.course);
     }
   }
   if(b.at>=3)fx.detail=1-(4-b.at)**3;
   if(b.at>=4){
-    if(b.course){
-      b.tl.kill();
-      prepare(destination,b.course);
-      fx.detail=1;
-    }
     epoch=b.start+4*b.beat;step=0;bridge=null;
     playStage();
   }
@@ -893,14 +929,23 @@ function draw(dt){
   c.save();
   c.globalAlpha=1-fx.loss*.88;
   const inRunner=stages[stage]===runnerStage;
-  if(inRunner||(bridge?.course&&bridge.at>=1)){
-    if(bridge){
-      bridge.course.render(bridge.at,inRunner?mini.state:null);
-      progressType(bridge.at,bridge.completed);
-      if(!inRunner)drawBridge();
-    }else mini.render(4*fx.detail,null);
+  if(inRunner&&!bridge){
+    mini.render(4*fx.detail);
     c.restore();
     return;
+  }
+  // Fold the finish into the bar, then unfold the next road under the jumper.
+  let road=0;
+  if(bridge?.course){
+    const t=bridge.at;
+    const leaving=inRunner&&mode==='change'&&t<1;
+    const u=leaving?clamp((1-t)/.68):clamp((t-2.35)/.89);
+    road=u*u*(3-2*u);
+    if(road>0){
+      const course=leaving?mini:bridge.course;
+      course.render(leaving?4:t,{open:road,hideHero:leaving&&t>=.32,
+        lead:leaving?0:(4-t)*bridge.beat});
+    }
   }
   if(stage===2)c.translate(0,9*fx.impact*unit/scale);
   if(bridge){
@@ -909,10 +954,13 @@ function draw(dt){
   }
   c.save();
   if(mini?.tilt)c.rotate(mini.tilt()*fx.detail);
-  track();
+  if(road<.5){
+    c.globalAlpha*=1-2*road;
+    track();
+  }
   c.restore();
   c.globalAlpha*=fx.detail;
-  if(fx.detail>0){
+  if(!inRunner&&fx.detail>0){
     if(stage===1)rope();
     if(stage===2)board();
     if(stage===3)lamps();

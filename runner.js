@@ -72,30 +72,33 @@ function runnerGame(){
         const h=Math.min(dt,1/120);step(h);dt-=h;
       }
     },
-    render(t,previous){drawCourse(state,t,previous,cfg)}
+    render(t,transition){drawCourse(state,t,transition,cfg)}
   };
 }
 
 // Project world coordinates from a camera above and behind the runner.
-// During the first crossing the same road vertices unfold from the flat bar.
-function drawCourse(s,t,previous,cfg){
+function drawCourse(s,t,transition,cfg){
   const smooth=v=>clamp(v)**2*(3-2*clamp(v));
-  const open=previous?1:smooth((t-1)/1.88);
-  const blend=smooth(t/4),loop=!!previous;
-  const offset=loop?(t-4)*400:0;
-  const travel=s.dist+offset;
-  const lane=loop?previous.x*(1-blend):s.x;
+  const {open=smooth((t-1)/1.88),hideHero=false,lead=0}=transition||{};
+  // Move the camera up to the start line at gameplay speed, without consuming distance.
+  const travel=s.dist-lead*s.speed,lane=s.x;
   const W=w/scale,H=h/scale;
   const focal=490,cam=340,horizon=-114;
   const roadHalf=174,spacing=116;
   const camX=lane*36;
+  const near=-cam+Math.min(158,179*focal/(H/2+130)),far=3900;
+  const nearK=focal/(cam+near),farK=focal/(cam+far);
   function project(x,y,z){
     const k=focal/(cam+z);
-    return [(x-camX)*k,horizon+(179-y)*k];
+    const px=(x-camX)*k,py=horizon+(179-y)*k;
+    if(open===1)return [px,py];
+    // Map the near and far edges to the bottom and top of the loading bar.
+    // Interpolate in projected depth so lane markings stay on the road.
+    const depth=(k-farK)/(nearK-farK);
+    return [mixAt(x*400/roadHalf,px,open),mixAt(84*depth-42,py,open)];
   }
   function ground(x,z){
-    const [a,b]=project(x,0,z);
-    return [mixAt(x*400/roadHalf,a,open),mixAt(42-84*clamp((z+180)/3650),b,open)];
+    return project(x,0,z);
   }
   function face(points,color,edge,width=1){
     c.beginPath();
@@ -130,12 +133,11 @@ function drawCourse(s,t,previous,cfg){
     }
   }
   c.restore();
-  const near=-cam+Math.min(158,179*focal/(H/2+130)),far=3900;
+  c.save();c.globalAlpha*=smooth(open/.22);
   strip(-roadHalf,roadHalf,near,far,'#03170e');
   if(open<1){
     c.save();c.globalAlpha*=1-open;
-    rect(-W/2,-42,W/2+316,84,0,green);
-    line(-W/2,-42,400,-42,green,3);line(-W/2,42,400,42,green,3);
+    for(const z of [near,far])stroke(ground(-roadHalf,z),ground(roadHalf,z),green,3);
     c.restore();
   }
   c.save();c.globalAlpha*=open;
@@ -150,10 +152,10 @@ function drawCourse(s,t,previous,cfg){
   }
   c.restore();
   for(const d of [-1,1])stroke(ground(d*174,near),ground(d*174,far),green,3);
-  // Continue through the finish gate during the first beat of the next lap.
-  const goal=loop?-400*t:cfg.courseLength-s.dist;
+  c.restore();
+  const goal=cfg.courseLength-s.dist;
   if(goal<2200&&goal>near){
-    c.save();c.globalAlpha*=clamp((2200-goal)/500);
+    c.save();c.globalAlpha*=clamp((2200-goal)/500)*open;
     for(let col=0;col<18;col++)for(let row=0;row<3;row++){
       const x=-171+col*19,z=goal+row*19;
       strip(x,x+19,z,z+19,(row+col)%2?paper:'#0c5a31');
@@ -191,15 +193,20 @@ function drawCourse(s,t,previous,cfg){
     c.restore();
   }
   c.restore();
-  if(t>3.24||loop){
+  if(t>3.24&&!hideHero){
     c.save();
-    if(!loop)c.globalAlpha*=smooth((t-3.24)/.45);
+    c.globalAlpha*=smooth((t-3.24)/.16);
     const x=lane*spacing;
+    // Start the shared leap in the actual finishing lane, even mid-jump.
+    const [cx,feet]=project(x,s.height,0);
+    const height=114-50*s.fold;
+    heroSpot={x:cx,y:feet-height/2,h:height};
+    if(s.done&&bridge)bridge.from=heroSpot;
     c.beginPath();c.ellipse(...project(x,0,0),42,10,0,0,tau);c.fillStyle='#001109';c.fill();
     const phase=travel*.023,fold=s.fold;
     const point=(dx,y,z)=>project(x+dx,y+s.height,z);
     const ink=s.shake?coral:paper;
-    const lean=(s.lane-s.x)*12*(loop?0:1);
+    const lean=(s.lane-s.x)*12;
     const hip=point(0,35-17*fold,0),neck=point(lean,55-27*fold,7+12*fold);
     c.lineCap='round';
     for(const d of [-1,1]){
@@ -218,9 +225,9 @@ function drawCourse(s,t,previous,cfg){
     c.restore();
   }
   c.restore();
-  if(loop||t>=3){
-    c.save();c.globalAlpha*=loop?1:smooth(t-3);
-    const progress=loop?1-blend:s.dist/cfg.courseLength;
+  if(t>=3){
+    c.save();c.globalAlpha*=smooth(t-3)*open;
+    const progress=s.dist/cfg.courseLength;
     rect(-215,-262,430,22,11,'black');rect(-215,-262,430,22,11,green,2);
     rect(-211,-258,422*.9*progress,14,7,green);
     line(169,-265,169,-237,mint,2);
