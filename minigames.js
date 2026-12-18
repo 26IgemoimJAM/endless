@@ -72,7 +72,7 @@ function hammerGame(){
       const hx=grip[0]+Math.sin(angle)*51,hy=grip[1]-Math.cos(angle)*51;
       const target=-253;
       c.save();c.translate(target,-44);
-      hero(0,0,100,{lean:14*force,crouch:14*force,arms:[
+      hero(0,0,100,{lean:14*force,crouch:6*force,stretch:.31*rebound((impact-.24)/.76)-.09*force,arms:[
         [5,-48,grip[0],grip[1]],[26,-65+24*force,grip[0]+7*Math.sin(angle),grip[1]-7*Math.cos(angle)]]});
       c.save();c.translate(hx,hy);c.rotate(angle);
       rect(-3,-3,6,63,3,tint);rect(-22,-11,44,22,3,tint);
@@ -101,11 +101,11 @@ function hammerGame(){
 // Sweep the foot across them in short steps so narrow strokes cannot be skipped.
 function pathGame(){
   const floor=-42, ink=960, strokes=[];
-  let remaining=ink, running=false, pen=null, x,y,vy,ground,warning=0;
+  let remaining=ink, running=false, pen=null, x,y,vy,ground,warning=0,landed=-1;
   const drones=[[-130,2.1,0],[0,2.5,2],[130,2.2,4.1]];
   const droneY=([,speed,offset])=>-91+57*Math.sin(elapsed*speed+offset);
   function reset(){
-    running=false;pen=null;x=-328;y=floor;vy=0;ground=true;
+    running=false;pen=null;x=-328;y=floor;vy=0;ground=true;landed=-1;
     fx.fill=0;
   }
   reset();
@@ -137,6 +137,7 @@ function pathGame(){
       const t=a.x===b.x?0:clamp((x-a.x)/(b.x-a.x));
       surface(a.y+(b.y-a.y)*t-6);
     }
+    if(!ground&&Number.isFinite(top)&&vy>100)landed=elapsed;
     ground=Number.isFinite(top);
     if(ground){y=top;vy=0}else y=foot;
     fx.fill=.9*clamp((x+328)/644);
@@ -196,7 +197,8 @@ function pathGame(){
       }
       if(running)streaks(x-12,y-21,47,29,green,time*4);
       hero(x,y-1,46,{color:warning?coral:paper,run:running?1:0,lean:running?1:5,
-        phase:ground?x/8:vy*.002,jump:ground?0:1,crouch:running?0:3*beatKick(),outline:4});
+        stretch:ground?.37*rebound((elapsed-landed)*2.6):.42*clamp(Math.abs(vy)/370)-.13,
+        phase:ground?x/8:vy*.002,jump:ground?0:1,outline:4});
       if(mode==='change')return;
       if(running){
         caption('클릭 또는 SPACE로 점프',208);
@@ -248,6 +250,7 @@ function balanceGame(){
       const swing=21*correction+4*Math.sin(time*7);
       hero(edge,-44,76,{color:spill?coral:paper,run:pulling?.86:0,phase:edge*.11,
         lean:-15*correction,crouch:4+5*Math.abs(correction),
+        stretch:.35*rebound(1-spill/.42)-.08*Math.abs(correction),
         arms:[[-26,-64+swing*.55,-48,-63+swing],[26,-64-swing*.55,48,-63-swing]]});
       if(pulling)streaks(edge-24,-63,62,31,green,time*2.7);
       if(edge<238)chevrons(edge+24,0,0,9,green);
@@ -273,6 +276,8 @@ function pipeGame(){
   const api=window.PipePuzzle, cfg=window.PLUMBING_CONFIG;
   const model=api.create(cfg), size=cfg.cell;
   const left=-size*cfg.cols/2, top=-size*cfg.rows/2;
+  // A full outlet ends at the shared 90% mark, leaving the last 10% empty.
+  const outlet=-left, outletWidth=gaugeX(1)-outlet;
   return {
     cursor:'pointer',
     down(x,y){api.requestTurn(model,Math.floor((y-top)/size),Math.floor((x-left)/size))},
@@ -290,9 +295,10 @@ function pipeGame(){
       // The pipe inlet and outlet share the bar's horizontal centre line.
       rect(left-2,top-2,-2*left+4,-2*top+4,8,'black');
       rect(-395,-37,395+left,74,0,green);
-      rect(-left,-37,135,74,[0,37,37,0],'black');
-      rect(-left,-36,135*model.destinationFill,72,[0,36,36,0],green);
-      chevrons(-356,0,0,13,'black');chevrons(300,0,0,13,model.destinationFill>.65?'black':green);
+      rect(outlet,-37,outletWidth,74,0,'black');
+      chevrons(-356,0,0,13,'black');
+      chevrons(outlet+8,0,0,9,green);
+      rect(outlet,-37,outletWidth*model.destinationFill,74,0,green);
       for(let r=0;r<cfg.rows;r++)for(let col=0;col<cfg.cols;col++){
         const t=model.tiles[r][col], x=left+(col+.5)*size, y=top+(r+.5)*size;
         const near=model.nearby?.r===r&&model.nearby.c===col;
@@ -328,7 +334,7 @@ function pipeGame(){
       }
       flashLines(px,py-34,turn,46,mint);
       hero(px-23,py,52,{run:model.moving?1:0,phase:time*19,dir:model.work?1:model.facing,
-        lean:model.work?12:3,arms,outline:7,crouch:model.moving?0:4*beatKick()});
+        lean:model.work?12:3,arms,outline:7,stretch:model.work?.29*rebound(turn):model.moving?.11:0});
       caption('배관을 클릭해 왼쪽에서 오른쪽까지 연결',-227);
       caption('방향키로 이동   ·   E 또는 SPACE로 회전',224);
     }
@@ -420,7 +426,7 @@ function towGame(){
       if(invincible>0)brackets(px,y,48,58+4*Math.sin(time*20),coral,7);
       if(pulling)streaks(edge-4,y,68,30,mint,time*3);
       hero(px,y+26,52,{color:invincible>.85?coral:paper,outline:5,lean:pulling?9:2,
-        run:pulling?1:0,phase:px*.16,crouch:invincible>.85?13:0,
+        run:pulling?1:0,phase:px*.16,stretch:.38*rebound((1.15-invincible)*2),
         arms:[[-9,-55,-23,-50],[26,-52,40,-57-13*Math.sin(px*.16)]]});
       caption('↑ ↓ 회피   ·   SPACE를 길게 눌러 당기기',-225);
       caption(invincible>.85?'−10%':'또는 누른 채 위아래로 이동',215,invincible>.85?coral:mint);

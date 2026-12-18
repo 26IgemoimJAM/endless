@@ -1,0 +1,41 @@
+// PROTOTYPE - NOT FOR PRODUCTION
+/** Automatic runner: eighteen finite obstacles, with a free lane in every wave. */
+window.RUNNER_CONFIG = Object.freeze({
+  courseLength: 10400,
+  firstObstacle: 1000,
+  waveSpacing: 760,
+  playerZ: 220,
+  initialSpeed: 760,
+  cruiseSpeed: 760,
+  progressSpeed: 70,
+  acceleration: 6.5,
+  laneResponse: 16,
+  jumpSpeed: 455,
+  gravity: 1360,
+  jumpClearance: 44,
+  crouchMaxJump: 5,
+  hitFront: 40,
+  hitBack: 36,
+  laneTolerance: 0.46,
+  invulnerableSeconds: 1.15,
+  shakeSeconds: 0.32,
+  knockbackSeconds: 0.42,
+  knockbackSpeed: -820,
+  knockbackTarget: -120,
+  knockbackAcceleration: 4.5,
+  hitPenaltyRatio: 0.065,
+  waves: [
+    [{ lane: 0, kind: 'low' }],
+    [{ lane: -1, kind: 'pillar' }, { lane: 1, kind: 'pillar' }],
+    [{ lane: 0, kind: 'high' }],
+    [{ lane: -1, kind: 'low' }, { lane: 0, kind: 'low' }],
+    [{ lane: 1, kind: 'pillar' }],
+    [{ lane: 0, kind: 'high' }, { lane: 1, kind: 'high' }],
+    [{ lane: -1, kind: 'pillar' }, { lane: 0, kind: 'pillar' }],
+    [{ lane: 1, kind: 'low' }],
+    [{ lane: -1, kind: 'low' }, { lane: 1, kind: 'high' }],
+    [{ lane: 0, kind: 'pillar' }],
+    [{ lane: -1, kind: 'pillar' }, { lane: 0, kind: 'high' }],
+    [{ lane: 1, kind: 'pillar' }]
+  ]
+});

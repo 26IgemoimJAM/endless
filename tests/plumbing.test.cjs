@@ -32,7 +32,7 @@ test('clicking a distant pipe walks the character there before turning it',()=>{
  api.update(m,1/60,{});
  assert.equal(tile.rot,rot);
  assert.ok(Math.hypot(m.player.x-start.x,m.player.y-start.y)<=cfg.walkSpeed/60+1e-9);
- advance(api,m,2);
+ advance(api,m,0.34);
  assert.equal(tile.rot,rot+1);
  const point=api.valvePoint(m,0,2);
  assert.ok(Math.hypot(m.player.x-point.x,m.player.y-point.y)<1e-8);
