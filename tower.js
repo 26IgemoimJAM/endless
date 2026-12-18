@@ -7,7 +7,7 @@ const towerStage={
   id:'tower',name:'계단 탑 쌓기',limit:window.TOWER_CONFIG.limit,space:'3d',
   transition:{enter:'stand',exit:'lie',enterBeats:4,enterUntil:3.4,exitBeats:2},
   selectSeconds:1.5,timerY:280,anchor:[0,liftY-35,70],create:towerGame,
-  hint:'탑을 도는 큐브를 잡아 점선 자리로 끌어 계단을 짓고, 완성되면 클릭이나 스페이스로 올라가세요'
+  hint:'탑을 도는 큐브를 잡아 점선 자리로 끌어 계단을 짓고, 완성되면 클릭이나 스페이스를 연타해 올라가세요'
 };
 
 // Section n faces the camera after n+1 quarter turns. Steps rise to the right.
@@ -37,11 +37,12 @@ function stepFaces(cfg,i,depth){
   const y=(i+1)*cfg.stepRise;
   return ringFaces(stepAngle(cfg,i),quarter/cfg.steps/2,cfg.radius,cfg.radius+depth,y-cfg.stepThick,y);
 }
-const shieldFaces=(cfg,s,o)=>ringFaces(o.angle,cfg.shieldAngle,cfg.orbitRadius-cfg.shieldDepth/2,
-  cfg.orbitRadius+cfg.shieldDepth/2,s.eye+o.height-cfg.shieldHeight/2,s.eye+o.height+cfg.shieldHeight/2);
+const shieldFaces=(cfg,s,o)=>ringFaces(o.angle,cfg.shieldAngle,cfg.shieldRadius-cfg.shieldDepth/2,
+  cfg.shieldRadius+cfg.shieldDepth/2,s.eye+o.height-cfg.shieldHeight/2,s.eye+o.height+cfg.shieldHeight/2);
 // Where something in orbit appears, and whether it is on our side of the bar.
 function orbitSpot(cfg,s,camera,o){
-  const [x,y,k]=camera.project(barPoint(o.angle,cfg.orbitRadius,s.eye+o.height+(o.bob||0)));
+  const r='id' in o?cfg.orbitRadius:cfg.shieldRadius;
+  const [x,y,k]=camera.project(barPoint(o.angle,r,s.eye+o.height+(o.bob||0)));
   return {x,y,k,front:Math.cos(o.angle-camera.yaw)>0};
 }
 
@@ -50,7 +51,7 @@ function towerGame(){
   const s={phase:'build',clock:0,built:0,since:Array(total).fill(Infinity),hold:0,
     yaw:towerYaw(0),eye:cfg.stepRise*cfg.steps/2+40,out:0,
     cursor:{x:0,y:-60,shown:false},grabbed:null,byKey:false,flying:null,throwT:0,
-    misses:0,shake:0,target:0,climbed:0,join:0,repeat:0,done:false,
+    misses:0,shake:0,climbed:0,speed:0,join:0,done:false,
     cubes:Array.from({length:cfg.sections},(_,i)=>({id:i,angle:i*tau/cfg.sections+.35,
       height:cfg.cubeHeights[i],ox:0,oy:0,spin:i*.9,tilt:i*.7})),
     shields:cfg.shields.map(o=>({...o})),hurry:1};
@@ -76,17 +77,19 @@ function towerGame(){
   }
   orbit(0);
 
-  // Whatever is nearest to us under the pointer. Nothing behind the bar counts.
+  // A red block covers every cube it passes. Nothing behind the bar counts.
   function pick(x,y){
-    let best=null,depth=0;
+    const camera=towerCamera(cfg,s);
     for(const o of s.shields){
-      const across=cfg.orbitRadius*Math.sin(cfg.shieldAngle)*o.k+6,up=cfg.shieldHeight/2*o.k+8;
-      if(o.front&&o.k>depth&&Math.abs(o.x-x)<across&&Math.abs(o.y-y)<up){best={shield:o};depth=o.k}
+      if(!o.front)continue;
+      const points=shieldFaces(cfg,s,o).flatMap(f=>f.points.map(camera.project));
+      const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+      if(x>Math.min(...xs)-4&&x<Math.max(...xs)+4&&y>Math.min(...ys)-4&&y<Math.max(...ys)+4)return {shield:o};
     }
-    let distance=Math.max(cfg.grabRadius,26/scale);
+    let best=null,distance=Math.max(cfg.grabRadius,26/scale);
     for(const cube of s.cubes){
       const d=Math.hypot(cube.x-x,cube.y-y);
-      if(!cube.front||d>=distance||best?.shield&&cube.k<=depth)continue;
+      if(!cube.front||d>=distance)continue;
       best={cube};distance=d;
     }
     return best;
@@ -116,11 +119,11 @@ function towerGame(){
     s.flying={...cube,sx:cube.x,sy:cube.y,t:0};
   }
   function climb(){
-    if(s.phase==='ready'){s.phase='climb';s.target=1}
-    else if(s.phase==='climb'&&s.target<cfg.sections)s.target++;
-    else return;
-    s.repeat=cfg.holdRepeat;
-    note(220*2**(s.target/6),.2,.07,330*2**(s.target/6));
+    if(s.phase==='ready')s.phase='climb';
+    if(s.phase!=='climb')return;
+    s.speed=Math.min(cfg.climbTop,s.speed+cfg.climbPush);
+    const pitch=2**(s.speed/cfg.climbTop);
+    note(220*pitch,.1,.05,330*pitch);
   }
   function build(dt){
     const keyed=horizontal()||vertical();
@@ -162,12 +165,13 @@ function towerGame(){
   function ascend(dt){
     s.out=Math.min(1,s.out+cfg.zoomOutSpeed*dt);
     s.join=Math.min(1,s.join+dt/cfg.joinSeconds);
-    s.repeat=Math.max(0,s.repeat-dt);
-    const goal=s.target*cfg.steps;
-    if((contact||downKey('Space','Enter','ArrowUp','KeyW'))&&!s.repeat&&s.climbed>=goal-1.2)climb();
     if(s.join<1)return;
+    s.speed*=Math.exp(-cfg.climbDrag*dt);
+    if(contact||downKey('Space','Enter','ArrowUp','KeyW'))s.speed=Math.max(s.speed,cfg.climbSpeed);
+    // Too slow for another step: finish the one in progress and stand on it.
+    const settling=s.speed<cfg.settleSpeed,end=settling?Math.ceil(s.climbed):total;
     const before=Math.floor(s.climbed+.08);
-    s.climbed=Math.min(s.target*cfg.steps,s.climbed+cfg.climbSpeed*Math.sqrt(rate)*dt);
+    s.climbed=Math.min(end,s.climbed+Math.max(s.speed,cfg.settleSpeed)*Math.sqrt(rate)*dt);
     const now=Math.floor(s.climbed+.08);
     if(now>before)note(262*2**(now/cfg.steps/3),.12,.05);
     if(s.climbed>=total){s.done=true;finish()}
@@ -182,7 +186,8 @@ function towerGame(){
     // Building faces the open section. The climb follows the character, a full lap later.
     const building=s.phase==='build',level=building?s.built-(s.hold>0?1:0):0;
     const facing=building?towerYaw(level):stepAngle(cfg,s.climbed-1)+tau;
-    const turn=1-Math.exp(-cfg.turnResponse*dt);
+    // Turn faster with the character, so a sprint stays on our side of the bar.
+    const turn=1-Math.exp(-(cfg.turnResponse+.7*s.speed)*dt);
     s.yaw=mixAt(s.yaw,facing,turn);
     s.eye=mixAt(s.eye,(level+.5)*cfg.steps*cfg.stepRise+40,turn);
     fx.fill=.9*(.4*s.built/cfg.sections+.6*s.climbed/total);
@@ -279,7 +284,9 @@ function drawTower(s,view,cfg){
     c.save();c.globalAlpha=alpha*shown;
     const all=[...s.cubes.filter(q=>q!==s.grabbed),...s.shields]
       .map(o=>({o,spot:orbitSpot(cfg,s,camera,o)})).filter(q=>q.spot.front===front);
-    all.sort((a,b)=>a.spot.k-b.spot.k);
+    // The outer ring is drawn last in front of the bar and first behind it.
+    const ring=o=>Number('id' in o!==front);
+    all.sort((a,b)=>ring(a.o)-ring(b.o)||a.spot.k-b.spot.k);
     for(const {o,spot} of all){
       if('id' in o){
         towerCube(spot.x+o.ox,spot.y+o.oy,cfg.cubeHalf*spot.k,o.spin,o.tilt,front?'':'far');
@@ -293,9 +300,9 @@ function drawTower(s,view,cfg){
           front?coral:'#81372b',front?2.6:1.5);
         if(!broad)continue;
         // Paint the cross on the curved face, so it turns with the block.
-        const r=cfg.orbitRadius+(f.side==='outer'?1:-1)*cfg.shieldDepth/2;
+        const r=cfg.shieldRadius+(f.side==='outer'?1:-1)*cfg.shieldDepth/2;
         const mark=(a,b)=>project(barPoint(o.angle+a*cfg.shieldAngle,r,s.eye+o.height+b*cfg.shieldHeight)).slice(0,2);
-        const ink=front?paper:'#81372b',thick=4.2*spot.k;
+        const ink=front?paper:'#81372b',thick=6*spot.k;
         line(...mark(-.25,-.24),...mark(.25,.24),ink,thick);
         line(...mark(-.25,.24),...mark(.25,-.24),ink,thick);
       }
@@ -376,9 +383,11 @@ function drawTower(s,view,cfg){
     c.save();
     // During a bridge hero() itself fades in at the landing.
     if(!view.bridged)c.globalAlpha=alpha*view.hero;
+    const sprint=climbing&&playing?clamp((s.speed-5)/6):0;
+    if(sprint)streaks(x-tall*.25,feet-tall*.5,tall*1.5*sprint,tall*.7,mint,time*5);
     hero(x,feet,tall,{dir:target&&target.x<0?-1:1,outline:5,color:s.shake?coral:paper,
       run:climbing&&(part||j<1)?1:0,phase:s.climbed*Math.PI,jump:climbing&&j<1?1:0,
-      lean:reach&&target?clamp(Math.abs(target.x)/40,0,9):0,bounce:climbing&&part?.2:.6,
+      lean:reach&&target?clamp(Math.abs(target.x)/40,0,9):9*sprint,bounce:climbing&&part?.2:.6,
       arms:reach?[[-13,-86,-5,-112],[15,-86,5,-114]]:null});
     c.restore();
   }
@@ -389,7 +398,7 @@ function drawTower(s,view,cfg){
     rect(-262,236,524,56,20,'#000d');
     const touch=window.navigator?.maxTouchPoints;
     caption(s.phase==='build'?'큐브를 잡아 점선 자리로 끌기   '+s.built+' / '+cfg.sections
-      :touch?'누를 때마다 한 구간씩 오르기':'클릭 또는 SPACE로 한 구간씩 오르기',258,paper,19);
+      :touch?'연타할수록 빨리 오르기':'클릭 또는 SPACE 연타할수록 빨리 오르기',258,paper,19);
     c.restore();
   }
   c.restore();

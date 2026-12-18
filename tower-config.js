@@ -15,11 +15,15 @@ window.TOWER_CONFIG = Object.freeze({
   orbitSpeed: 0.7, orbitHurry: 2.4, orbitRadius: 285,
   cubeHeights: [70, 118, 90, 138, 78, 128],
   shields: [
-    { height: 84, angle: 0.5, speed: -0.95 },
-    { height: 126, angle: 3.4, speed: -0.72 }
+    { height: 82, angle: 0.5, speed: -0.95 },
+    { height: 122, angle: 3.4, speed: -0.72 }
   ],
-  shieldAngle: 0.15, shieldDepth: 26, shieldHeight: 36,
+  // Red blocks keep to a wider ring, so they always pass in front of the cubes.
+  shieldRadius: 345, shieldAngle: 0.21, shieldDepth: 30, shieldHeight: 62,
   cursorSpeed: 560,
-  climbSpeed: 4.35, joinSeconds: 0.5, zoomOutSpeed: 0.95, holdRepeat: 0.58,
+  // Steps per second. Every press adds climbPush and climbDrag wears it off again, so
+  // quick tapping builds up speed. Holding only keeps the slow climbSpeed.
+  climbPush: 3.4, climbDrag: 1.6, climbTop: 22, climbSpeed: 3.6, settleSpeed: 2,
+  joinSeconds: 0.5, zoomOutSpeed: 0.95,
   playerHeight: 62
 });

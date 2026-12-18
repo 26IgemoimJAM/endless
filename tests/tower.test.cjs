@@ -91,6 +91,50 @@ test('cubes and red blocks circle the bar and cannot be used from behind it',()=
   assert.ok(front>200&&back>200&&left>20&&right>20);
   assert.ok(cube.angle-a>2*Math.PI&&b-block.angle>2*Math.PI);
 });
+function climbTime(perSecond,fps=60){
+  const {game,s,cfg,run}=setup();
+  s.built=cfg.sections;s.since.fill(0);s.cubes.length=0;s.phase='ready';
+  let t=0,next=0,side=0;
+  while(!s.done&&t<60){
+    if(t>=next){game.key('Space');next+=1/perSecond}
+    game.update(1/fps);t+=1/fps;
+    side=Math.max(side,Math.abs(s.yaw-run('stepAngle')(cfg,s.climbed-1)-2*Math.PI));
+    if(s.join<1)side=0;
+  }
+  return {t,side};
+}
+test('tapping faster climbs faster, at any frame rate',()=>{
+  const times=[2,4,6,9].map(n=>climbTime(n));
+  for(let i=1;i<times.length;i++)assert.ok(times[i].t<times[i-1].t-.2,times.map(q=>q.t).join());
+  // The character never runs round to the hidden side.
+  for(const {side} of times)assert.ok(side<.8,'side '+side);
+  assert.ok(Math.abs(climbTime(6,30).t-climbTime(6,120).t)<.15);
+});
+test('one press climbs a little and stops on a step, holding climbs slowly',()=>{
+  const {game,s,cfg,held}=setup();
+  s.built=cfg.sections;s.since.fill(0);s.cubes.length=0;s.phase='ready';
+  game.key('Space');
+  for(let i=0;i<240;i++)game.update(1/60);
+  assert.ok(s.climbed>=1&&s.climbed<=3&&Number.isInteger(s.climbed),'stopped at '+s.climbed);
+  const from=s.climbed;
+  held.add('Space');
+  for(let i=0;i<120;i++)game.update(1/60);
+  assert.ok(Math.abs(s.climbed-from-2*cfg.climbSpeed)<.2);
+});
+test('a red block always covers the cube it passes',()=>{
+  const {game,s}=setup();
+  let passes=0;
+  for(let i=0;i<3600;i++){
+    game.update(1/60);
+    for(const o of s.shields)for(const q of s.cubes){
+      if(!o.front||!q.front||Math.hypot(o.x-q.x,o.y-q.y)>25)continue;
+      passes++;
+      assert.ok(o.k>q.k);
+      assert.ok(game.pick(q.x,q.y).shield);
+    }
+  }
+  assert.ok(passes>20);
+});
 test('clicking a cube in front of the bar is not enough, it has to be pulled down',()=>{
   const {game,s,hold}=setup();
   let cube;
