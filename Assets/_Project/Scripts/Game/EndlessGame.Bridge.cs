@@ -26,9 +26,21 @@ namespace Endless.Game
             public float enterAt, exitBeats, enterBeats, until, total;
             /// <summary>The bar turns upright and the course takes over from exactly that bar.</summary>
             public bool stands;
+            /// <summary>We go into the empty end of the flat bar, and the course draws the bar around it.</summary>
+            public bool dives;
+            /// <summary>When the character leaps off (see Transition), and when it lands.</summary>
+            public float leapAt = .32f;
+            public float Land => dives ? enterAt : LandAt;
             public Mini course;
             // Values the tweens start from.
             public float fill0, detail0, hammer0;
+
+            /// <summary>Bridge time for the leap, which holds still until the character is free to go.</summary>
+            public float LeapTime(float t)
+            {
+                if (leapAt <= .32f || t >= 2f) return t;
+                return t < leapAt ? .32f * Clamp((t - leapAt + .1f) / .1f) : .32f + 1.68f * (t - leapAt) / (2f - leapAt);
+            }
 
             /// <summary>Maps a clock in beats to bridge time, stretching only the turns.</summary>
             public float TimeAt(float clock)
@@ -61,14 +73,16 @@ namespace Endless.Game
             {
                 b.exitStyle = stage.transition.exit;
                 b.exitBeats = stage.transition.exitBeats;
+                b.leapAt = stage.transition.leapAt;
             }
             if (destination.is3D)
             {
                 var into = destination.transition;
                 b.enterStyle = stage == destination && into.again != null ? into.again : into.enter;
                 b.stands = b.enterStyle == "stand";
-                b.enterAt = b.stands ? 2.54f : 2.35f;
-                b.enterBeats = b.stands ? into.enterBeats : 0f;
+                b.dives = b.enterStyle == "dive";
+                b.enterAt = b.stands ? 2.54f : b.dives ? 2.59f : 2.35f;
+                b.enterBeats = b.stands || b.dives ? into.enterBeats : 0f;
                 b.until = into.enterUntil;
                 b.course = destination.create();
                 b.course.Enter(b.enterStyle);
@@ -163,13 +177,13 @@ namespace Endless.Game
             if (b.exitStyle != null && mode == "change" && t < 1f)
             {
                 solid = b.exitStyle == "lie"; // turns and lies down as the bar, instead of fading
-                view = CourseView.Make("exit", solid ? 1f - t : Clamp((1f - t) / .68f), t < .32f ? 4f : 0f);
+                view = CourseView.Make("exit", solid ? 1f - t : Clamp((1f - t) / .68f), b.LeapTime(t) < .32f ? 4f : 0f);
                 view.bridged = true;
                 owner = b.from2;
                 return mini;
             }
             if (b.course == null || t < b.enterAt) return null;
-            solid = b.stands;
+            solid = b.stands || b.dives;
             view = CourseView.Make("enter", Clamp((t - b.enterAt) / (LandAt - b.enterAt)), t);
             view.bridged = true;
             view.lead = b.remaining;
@@ -190,13 +204,13 @@ namespace Endless.Game
 
         void DrawBridge()
         {
-            float t = bridge.at;
-            if (t < .32f || t >= 3.4f) return;
+            float t = bridge.LeapTime(bridge.at), landAt = bridge.Land, over = bridge.dives ? landAt : 3.4f;
+            if (t < .32f || t >= over) return;
             // Land when the course reaches full depth, just before it takes over.
-            float FlightTime(float u) => bridge.course != null && u > 2f ? 2f + (u - 2f) / (LandAt - 2f) : u;
+            float FlightTime(float u) => bridge.course != null && u > 2f ? 2f + (u - 2f) / (landAt - 2f) : u;
             var p = FlightPoint(FlightTime(t));
             var land = destination.anchor();
-            float tail = Mathf.Min(.43f, t - .32f, 3.4f - t), hit = Clamp(t - 2f);
+            float tail = Mathf.Min(.43f, t - .32f, over - t), hit = Clamp(t - 2f);
             cv.Save();
             cv.Translate(0f, 0f, -22f);
             Ripple(0f, 128f, hit, 184f);
@@ -209,7 +223,7 @@ namespace Endless.Game
                 var q = FlightPoint(u);
                 float dir = u < 2f ? -bridge.from.x : land.x;
                 float size = Mix(Mix(bridge.from.z, 134f, EaseOut((u - .32f) / 1.68f)), land.z, Sq(Clamp(u - 2f)));
-                cv.Alpha = Clamp((3.4f - t) / .16f) * (i > 0 ? .2f / i : 1f);
+                cv.Alpha = (bridge.dives ? 1f : Clamp((3.4f - t) / .16f)) * (i > 0 ? .2f / i : 1f);
                 float leap = Sin(Mathf.PI * Clamp((u - .32f) / 1.68f)) + Sin(Mathf.PI * Clamp(u - 2f));
                 // Keep the stride open in the air, even at the widest part of the squash.
                 Pictogram(q.x, q.y + size * .5f, size, new Pose

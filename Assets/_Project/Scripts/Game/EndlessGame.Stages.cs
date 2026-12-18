@@ -10,7 +10,7 @@ namespace Endless.Game
         /// <summary>Played once from the first loading bar. Keep at least one flat game at the front.</summary>
         static readonly string[] once = { "pull", "drop", "lights", "arrows", "hammer", "path", "pipes" };
         /// <summary>Repeated forever afterwards.</summary>
-        static readonly string[] loop = { "runner", "tower", "cubes", "flight" };
+        static readonly string[] loop = { "maze", "runner", "tower", "cubes", "flight" };
 
         static string FirstStage => once[0];
 
@@ -28,6 +28,8 @@ namespace Endless.Game
             public string enter, again, exit;
             /// <summary>Extra beats, spread over bridge time 2..enterUntil and 0..1.</summary>
             public float enterBeats, enterUntil = 3f, exitBeats;
+            /// <summary>Bridge time at which the character leaps off; the course may need it for longer.</summary>
+            public float leapAt = .32f;
         }
 
         class Stage
@@ -77,6 +79,12 @@ namespace Endless.Game
             Add(new Stage { id = "hammer", name = "망치로 블록 치기", limit = 18f, fill = HammerGame.Start, timerY = 260f, anchor = At(HammerGame.HeroX, HammerGame.PatrolTop + 3f, HammerGame.HeroHeight), create = () => new HammerGame(this) });
             Add(new Stage { id = "path", name = "길 그리기", anchor = At(-328f, -66f, 46f), create = () => new PathGame(this) });
             Add(new Stage { id = "pipes", name = "배관 연결", anchor = At(-231f, 8f, 52f), create = () => new PipeGame(this) });
+            Add(new Stage
+            {
+                id = "maze", name = "3D 미로 탈출", is3D = true, limit = MazeGame.Limit, fill = .9f, timerY = -284f, selectSeconds = MazeGame.SelectSeconds,
+                anchor = MazeGame.Anchor, create = () => new MazeGame(this),
+                transition = new Transition { enter = "dive", exit = "lie", enterBeats = 5f, enterUntil = 3.4f, exitBeats = 7f, leapAt = .86f },
+            });
             Add(new Stage
             {
                 id = "runner", name = "자동 러너", is3D = true, backdrop = true, anchor = At(0f, 87f, 114f), create = () => new RunnerGame(this),

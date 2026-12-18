@@ -106,8 +106,13 @@ namespace Endless.Game
             if (stage != null && stage.upright) cv.Translate(0f, 9f * fx.impact * unit / scale);
             if (bridge != null)
             {
+                // The type makes way for the gap we dive into, and waits for a course that still needs the view.
+                cv.Save();
+                if (bridge.dives) cv.Alpha *= 1f - Smooth((bridge.at - 2.14f) / .38f);
+                if (bridge.leapAt > .32f) cv.Alpha *= Smooth((bridge.at - .95f) / .25f);
                 ProgressType(bridge.at, bridge.completed);
                 Orbit(bridge.at);
+                cv.Restore();
             }
             if (course != null && !owner.backdrop) course.Render(view);
             float covered = course == null ? 0f : solid ? 1f : view.open;
@@ -211,6 +216,7 @@ namespace Endless.Game
             float left = end - shown;
             float phase = bridge != null ? Clamp((bridge.at - 1f) / 2f) : 0f;
             float emphasis = phase > 0f && phase < 1f ? Sin(Mathf.PI * phase) * (1f - roll) : 0f;
+            if (bridge != null && bridge.dives) emphasis *= 1f - Smooth((bridge.at - 2.05f) / .5f);
             float push = emphasis * emphasis;
             float thickness = 1f - .4f * emphasis + .88f * push;
 

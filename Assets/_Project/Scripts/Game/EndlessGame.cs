@@ -197,6 +197,7 @@ namespace Endless.Game
                 tw.Tick(dt);
                 Step(dt);
             }
+            UpdateCursor();
             UpdateCamera(dt);
             cv.Begin();
             Draw(dt);
@@ -226,6 +227,21 @@ namespace Endless.Game
             neonRenderer.SetPropertyBlock(fontBlock);
         }
 
+        /// <summary>The maze turns the view with the mouse, so it holds the cursor while it is played.</summary>
+        void UpdateCursor()
+        {
+            bool hold = IsRunning && !menuOpen && Playing && mini is MazeGame && Application.isFocused;
+#if UNITY_EDITOR
+            hold &= !DebugIgnoreMouse;
+#endif
+            if (hold == cursorHeld && (!hold || Cursor.lockState == CursorLockMode.Locked)) return;
+            cursorHeld = hold;
+            Cursor.lockState = hold ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !hold;
+        }
+        bool cursorHeld;
+        void OnDisable() { if (cursorHeld) { cursorHeld = false; Cursor.lockState = CursorLockMode.None; Cursor.visible = true; } }
+
         void UpdateCrtLine()
         {
             bool on = mode == "off" && crtY < .999f && crtX > .001f;
@@ -244,6 +260,7 @@ namespace Endless.Game
             if (HasBgm) music.Stop();
             State("idle");
             menuOpen = false;
+            UpdateCursor();
             SetActiveView(false);
         }
 

@@ -144,8 +144,9 @@ namespace Endless.Game
         void Hero(float x, float y, float height, Pose pose = null)
         {
             pose ??= new Pose();
-            if (bridge != null && (mode == "change" && bridge.at >= .32f || mode == "opening" && bridge.at < LandAt)) return;
-            if (bridge == null || bridge.at <= .32f)
+            float leap = bridge != null ? bridge.LeapTime(bridge.at) : 0f;
+            if (bridge != null && (mode == "change" && leap >= .32f || mode == "opening" && bridge.at < LandAt)) return;
+            if (bridge == null || leap <= .32f)
             {
                 var spot = cv.Locate(x, y - height / 2f);
                 spot.z *= height;
@@ -154,7 +155,7 @@ namespace Endless.Game
             }
             float breathe = .065f - .16f * BeatKick() + .035f * Sin(BeatPhase * Tau);
             float entry = mode == "opening" ? .31f * Rebound(fx.detail * .55f) : .31f * Rebound(elapsed * 3f + .55f);
-            float stretch = bridge != null ? BridgeStretch(bridge.at) : pose.stretch + (breathe + entry) * pose.bounce;
+            float stretch = bridge != null ? BridgeStretch(leap) : pose.stretch + (breathe + entry) * pose.bounce;
             cv.Save();
             cv.Translate(0f, 0f, -10f);
             if (bridge != null && mode == "opening") cv.Alpha *= Clamp((bridge.at - LandAt) / .16f);
