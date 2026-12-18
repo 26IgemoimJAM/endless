@@ -48,7 +48,7 @@ const stages=[
   {mode:'lights',name:'전구 켜기',limit:17,hint:'누른 전구와 양옆이 반전됩니다. 모두 켜세요'},
   {mode:'arrows',name:'화살표 따라 누르기',limit:10,hint:'왼쪽부터 순서대로 방향키나 화면 아래 화살표를 누르세요'},
   {mode:'timing',name:'타이밍 맞추기',limit:16,hint:'움직이는 칸이 점선과 겹치면 클릭하거나 스페이스를 누르세요'},
-  ...extraStages
+  ...extraStages,runnerStage
 ];
 let mini=null;
 const miniActive=()=>mini&&mode===stages[stage].mode;
@@ -128,8 +128,6 @@ function enter(){
     });
 }
 
-// On the middle beat the bar folds down to a line. Its end and the
-// subdivisions stay attached while it turns into the next playing field.
 function track(){
   const p=fx.dive, u=unit/scale;
   const mix=(a,b)=>a+(b-a)*p;
@@ -150,26 +148,38 @@ function track(){
   const shown=length+Math.min(reach,fx.open*reach+inside*9*p);
   const left=end-shown;
   const fold=bridge?Math.sin(Math.PI*clamp((bridge.at-1)/2)):0;
+  const in2D=bridge&&!bridge.course;
+  const emphasis=in2D?fold:0;
+  const thickness=1-fold*(in2D ? .4 : .98);
   c.save();
   c.translate(0,43*u*v);
   c.rotate(-Math.PI/2*v-d*.18);
   c.transform(1+.12*d,0,.24*d,1+.08*d,0,0);
   c.save();
-  c.scale(1,1-.98*fold);
+  c.scale(1,thickness);
   if(d>0){
     for(let i=Math.ceil(36*d);i>0;i--)
       rect(left+i*.58,top+i,shown,height,radius,'#00873a');
   }
   rect(left,top,shown,height,radius,'black');
-  rect(left,top,shown,height,radius,green,3);
+  if(emphasis){
+    c.shadowColor=green;
+    c.shadowBlur=10*emphasis*scale;
+  }
+  rect(left,top,shown,height,radius,green,3+emphasis);
+  c.shadowBlur=0;
   const fillWidth=boundary-left-inset;
   if(fillWidth>0){
     const r=Math.max(0,radius-inset);
     rect(left+inset,top+inset,fillWidth,height-2*inset,[r,0,0,r],green);
+    if(emphasis){
+      c.globalAlpha*=emphasis;
+      line(boundary,top+inset,boundary,-top-inset,mint,5);
+    }
   }
 
   c.restore();
-  if(fold>.7){
+  if(fold>.7&&!in2D){
     c.save();c.globalAlpha*=(fold-.7)/.3;
     line(left,0,end,0,mint,1.6);
     c.restore();
@@ -178,7 +188,7 @@ function track(){
   if(opened>0){
     c.save();
     c.globalAlpha*=opened;
-    const base=-top*(1-.98*fold)+5;
+    const base=-top*thickness+5;
     const spacing=inside*(1+9*p)/10;
     function divisions(step,alpha,size){
       if(alpha<=0)return;
@@ -313,24 +323,24 @@ function orbit(t){
 }
 function drawBridge(){
   const t=bridge.at;
-  if(t<.2||t>=3.33)return;
+  if(t<.32||t>=3.4)return;
   const [x,y]=flightPoint(t),[dx,,targetHeight]=landing();
-  const show=clamp((t-.2)/.12)*clamp((3.33-t)/.28);
-  const tail=Math.min(.43,Math.max(0,t-.32),Math.max(0,3.33-t));
+  const tail=Math.min(.43,t-.32,3.4-t);
   const hit=clamp(t-2);
   ripple(0,128,hit,184);
   ripple(0,128,clamp((hit-.12)*1.35),110);
   flashLines(x,y,clamp((t-3)*2.8),92,mint);
-  const dir=t<2?Math.sign(-bridge.from.x)||1:Math.sign(dx)||1;
-  const size=mixAt(mixAt(bridge.from.h,116,easeOut((t-.32)/1.68)),targetHeight,hit*hit);
-  c.save();c.globalAlpha=show;
+  c.save();
   for(let i=4;i>=0;i--){
     const u=t-tail*i/4,[px,py]=flightPoint(u);
     if(i&&tail<.05)continue;
-    c.globalAlpha=show*(i?.24/i:1);
+    const dir=u<2?Math.sign(-bridge.from.x)||1:Math.sign(dx)||1;
+    const size=mixAt(mixAt(bridge.from.h,134,easeOut((u-.32)/1.68)),targetHeight,clamp(u-2)**2);
+    c.globalAlpha=clamp((3.4-t)/.16)*(i?.26/i:1);
     const leap=Math.sin(Math.PI*clamp((u-.32)/1.68))+Math.sin(Math.PI*clamp(u-2));
-    pictogram(px,py+size*.5,size,{dir,run:1,phase:(u-2)*5.5,jump:leap,
-      crouch:10*Math.max(0,1-Math.abs(u-2)*6),color:i?green:paper,outline:i?0:4});
+    // Keep the stride open in the air, even at the widest part of the squash.
+    pictogram(px,py+size*.5,size,{dir,run:1,phase:.64*Math.sin((u-2)*5.5),jump:leap,
+      stretch:bridgeStretch(u),color:i?green:paper,outline:i?0:4});
   }
   c.restore();
 }
@@ -351,17 +361,16 @@ for(let k=0;k<4;k++){
 pieces.push({x:0,y:0,cells:[[0,0],[1,0],[2,0],[3,0]]});
 
 function nextStage(current){
-  const total=stages.length-1;
-  return 1+(current+Math.floor(Math.random()*(total-1)))%total;
+  return Math.min(current+1,stages.length-1);
 }
-function prepare(n){
+function prepare(n,prepared){
   stage=n;state('opening');elapsed=0;
   heroSpot=null;
   stageLabel.textContent=stages[n].name;
   clearControls();
   Object.assign(fx,{vertical:n===2?1:0,open:1,depth:0,dive:0,fill:initialFill(n),
     separation:0,detail:0,impact:0});
-  mini=stages[n].create?.()||null;
+  mini=prepared||stages[n].create?.()||null;
   drag=null;pull=.16;placed=0;phase=0;fall=0;block=-2;aligned=false;
   if(n===4||n===5)prepareRow(n);
   if(n===3){
@@ -374,7 +383,7 @@ function prepare(n){
   }
   gsap.killTweensOf([cord,...kicks]);
   kicks.forEach(k=>k.v=0);
-  Object.assign(cord,{stretch:0,y:0});
+  Object.assign(cord,{stretch:0,y:0,gripTime:-1});
 }
 function playStage(){
   bpm=96+20*Math.log2(round+1);
@@ -413,6 +422,7 @@ function finish(){
   const start=epoch+first*beat/2;
   const tl=gsap.timeline({paused:true});
   bridge={tl,start,first,beat,at:0,pressed:time,completed:round,from:heroSpot||{x:316,y:0,h:70}};
+  if(stages[destination]===runnerStage)bridge.course=runnerStage.create();
   // Immediate tactile feedback, then one bar in beat units: fold, fly, land.
   note(440,.18,.06,660);
   if(stage===1){
@@ -434,13 +444,18 @@ function advanceBridge(){
   if(mode==='change'){
     if(stage===1)fx.separation=clamp((time-b.pressed)/(b.start+b.beat-b.pressed));
     b.tl.time(b.at);
-    if(b.at>=3){
+    if(b.at>=3&&!b.course){
       b.tl.kill();
       prepare(destination);
     }
   }
   if(b.at>=3)fx.detail=1-(4-b.at)**3;
   if(b.at>=4){
+    if(b.course){
+      b.tl.kill();
+      prepare(destination,b.course);
+      fx.detail=1;
+    }
     epoch=b.start+4*b.beat;step=0;bridge=null;
     playStage();
   }
@@ -474,7 +489,7 @@ function ripple(x,y,t,r){
   c.restore();
 }
 // The rope starts at the leading edge of the inset, 790-unit fill.
-const cord={stretch:0,y:0};
+const cord={stretch:0,y:0,gripTime:-1};
 const edge=()=>790*pull-395;
 const slack=122, takeUp=20;
 function cordPoint(t){
@@ -527,7 +542,8 @@ function rope(){
   const arms=[[10,-38+bend,(hx-handX)/.72,(handY-feet)/.72],
     [27,-58+bend,(hx-farX)/.72,(farY-feet)/.72]];
   if(!snap&&hx<227)chevrons(hx+43,0,0,10,green);
-  hero(hx,feet,72,{dir:-1,lean:-4-pullBack*9,crouch:5+bend+3*beatKick(),
+  hero(hx,feet,72,{dir:-1,lean:-4-pullBack*9,crouch:5+bend,
+    stretch:-.14*pullBack+.24*rebound((time-cord.gripTime)*2.7),bounce:.69,
     run:Math.abs(stride)*.65,phase:pull*79,arms,outline:4});
 }
 function tile(x,y,style){
@@ -546,7 +562,8 @@ function blockHelper(){
     [27,-86+dip,19+throwing*27,-116+dip+throwing*24]];
   const cx=-136;
   rect(cx-43,95,86,5,2,green);
-  hero(cx,94,94,{arms:next?arms:null,lean:throwing*9,crouch:dip});
+  hero(cx,94,94,{arms:next?arms:null,lean:throwing*9,crouch:dip*.4,
+    stretch:.23*Math.sin(t*Math.PI)-.19*fx.impact,bounce:.68});
   if(!next)return;
   const cols=1+Math.max(...next.cells.map(([a])=>a));
   const size=22+18*t;
@@ -629,9 +646,9 @@ function lamps(){
   const pos=lx+(lampStart-lx)*(1-easeOut((time-lampTime)*6));
   const up=11*bounce;
   line(lx,60,lx,85-up,green,3);rect(lx-12,83-up,24,6,3,mint);
-  hero(pos,179-up,76,{crouch:4*beatKick(),dir:lx>=lampStart?1:-1,
+  hero(pos,179-up,76,{stretch:.27*rebound((time-lampTime)*2.3),dir:lx>=lampStart?1:-1,
     run:clamp(Math.abs(pos-lx)/45),phase:time*18,
-    arms:Math.abs(pos-lx)<20?[[-19,-81,-14,-106],[18,-87,8,-121]]:null});
+    arms:Math.abs(pos-lx)<20?[[-24,-81,-20,-106],[24,-87,11,-121]]:null});
 }
 // Seven equal slots fill the first 90% of the visible interval.
 const pitch=790*.9/cells, travel=178;
@@ -763,9 +780,10 @@ function movingCell(x,miss){
     // The rider leaves the locked tile and meets the next moving one.
     const x=-pitch*(1-hop),feet=32+y*hop-38*4*hop*(1-hop);
     streaks(x-14,feet-32,48,28,mint,time*4);
-    hero(x,feet,64,{run:1,jump:1,phase:Math.PI*hop,outline:5});
+    hero(x,feet,64,{run:1,jump:1,phase:Math.PI*hop,stretch:leapShape(hop),outline:5});
   }else{
-    hero(0,y+32,64,{color:'#00180b',crouch:heat*13,lean:-y/24,
+    const settle=rebound(((time-row.spawn)*rate-.31)/.31);
+    hero(0,y+32,64,{color:'#00180b',stretch:Math.min(.04,.31*settle-.16*heat),bounce:.32,lean:-y/24,
       arms:[[-16,-49,-34,-65+y/12],[18,-52,34,-63+y/12]]});
   }
   c.restore();
@@ -804,13 +822,15 @@ function drawRow(){
   }
   if(arrows&&placed<cells){
     drawKeys();
-    const t=clamp((time-row.hop)*rate/.25);
+    const age=(time-row.hop)*rate,t=clamp(age/.25);
     const x=arrowRunnerX(),hop=4*t*(1-t);
     const dir=row.keys[placed],a=[Math.PI,-Math.PI/2,Math.PI/2,0][dir];
     const feet=-46-37*hop;
     if(hop)streaks(x-18,feet-37,83,52,mint,time*3);
-    hero(x,feet,84,{run:miss?0:1,phase:Math.PI*(1-t),lean:miss?-13:1,crouch:pulse*5,color:miss?coral:paper});
-    c.save();c.translate(x,-211-6*pulse);c.rotate(a);
+    const stretch=t<1?leapShape(t):.33*rebound((age-.25)/.36);
+    hero(x,feet,84,{run:miss?0:1,phase:Math.PI*(1-t),lean:miss?-13:1,
+      stretch:miss?-.3:stretch,bounce:.7,color:miss?coral:paper});
+    c.save();c.translate(x,(dir===2?-231:-211)-6*pulse);c.rotate(a);
     const tone=miss?coral:green;
     if(dir!==2||hop<.25)chevrons(42,0,0,13,tone,2);
     arrowIcon(3,-4,0,30+pulse*2,tone);
@@ -872,6 +892,16 @@ function draw(dt){
   c.fillStyle='black';c.fillRect(-W/2,-H/2,W,H);
   c.save();
   c.globalAlpha=1-fx.loss*.88;
+  const inRunner=stages[stage]===runnerStage;
+  if(inRunner||(bridge?.course&&bridge.at>=1)){
+    if(bridge){
+      bridge.course.render(bridge.at,inRunner?mini.state:null);
+      progressType(bridge.at,bridge.completed);
+      if(!inRunner)drawBridge();
+    }else mini.render(4*fx.detail,null);
+    c.restore();
+    return;
+  }
   if(stage===2)c.translate(0,9*fx.impact*unit/scale);
   if(bridge){
     progressType(bridge.at,bridge.completed);
@@ -943,6 +973,7 @@ canvas.onpointerdown=e=>{
   }else if(mode==='pull'){
     if(!nearCord(x,y))return;
     gsap.killTweensOf(cord);
+    cord.gripTime=time;
     drag={id:e.pointerId,x,y,pull,stretch:cord.stretch,offset:cord.y};
     canvas.setPointerCapture(e.pointerId);
     canvas.style.cursor='grabbing';
@@ -996,7 +1027,10 @@ function move(e){
 canvas.onpointermove=move;
 canvas.onpointerup=e=>{move(e);release(e)};
 function release(e){
-  if(contact?.id===e.pointerId)contact=null;
+  if(contact?.id===e.pointerId){
+    if(miniActive())mini.up?.(e.type==='pointerup');
+    contact=null;
+  }
   if(drag?.id!==e.pointerId)return;
   drag=null;
   canvas.style.cursor='default';

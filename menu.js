@@ -13,7 +13,8 @@ const icons={
   path:'M2 18h3c4 0 3-8 7-8s3 8 7 8h3M17 12V3l5 2-5 2',
   balance:'M2 14l20-6M7 21l5-8 5 8zM4 8a2 2 0 1 1 4 0 2 2 0 1 1-4 0',
   pipes:'M3 6h10a5 5 0 0 1 5 5v10M3 12h9v9M3 4v10M10 21h10',
-  tow:'M2 12h6l4-8 4 16 3-8h3M19 9l3 3-3 3'
+  tow:'M2 12h6l4-8 4 16 3-8h3M19 9l3 3-3 3',
+  runner:'M3 21 8 3h8l5 18M12 4v3m0 4v3m0 4v3'
 };
 const choices=stages.slice(1).map((game,index)=>{
   const button=document.createElement('button');
