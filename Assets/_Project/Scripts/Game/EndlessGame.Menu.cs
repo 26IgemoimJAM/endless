@@ -25,12 +25,11 @@ namespace Endless.Game
             { "arrows", "M2 12h20M12 2v20M5 9l-3 3 3 3M19 9l3 3-3 3M9 5l3-3 3 3M9 19l3 3 3-3" },
             { "hammer", "M3 19 13 9l2 2L5 21zM9 5l4-3 9 9-3 4z" },
             { "path", "M2 18h3c4 0 3-8 7-8s3 8 7 8h3M17 12V3l5 2-5 2" },
-            { "balance", "M2 14l20-6M7 21l5-8 5 8zM4 8a2 2 0 1 1 4 0 2 2 0 1 1-4 0" },
             { "pipes", "M3 6h10a5 5 0 0 1 5 5v10M3 12h9v9M3 4v10M10 21h10" },
-            { "tow", "M2 12h6l4-8 4 16 3-8h3M19 9l3 3-3 3" },
             { "runner", "M3 21 8 3h8l5 18M12 4v3m0 4v3m0 4v3" },
             { "tower", "M8 22V2h8v20M3 20h5M16 15h5M3 10h5M16 5h5" },
             { "cubes", "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" },
+            { "flight", "M12 4v13M12 7 2 12l3 5 7-4 7 4 3-5zM9 21l3-4 3 4" },
         };
 
         bool MenuAvailable => mode != "burst" && mode != "idle" && mode != "load" && mode != "lost" && mode != "off" && mode != "over" && mode != "retry";

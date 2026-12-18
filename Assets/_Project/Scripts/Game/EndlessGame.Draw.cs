@@ -114,7 +114,6 @@ namespace Endless.Game
             if (covered < .5f)
             {
                 cv.Save();
-                if (mini != null) cv.Rotate(mini.Tilt * fx.detail);
                 cv.Alpha *= 1f - 2f * covered;
                 DrawTrack();
                 cv.Restore();

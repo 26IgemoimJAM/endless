@@ -5,7 +5,7 @@ namespace Endless.Game
 {
     public partial class EndlessGame
     {
-        /// <summary>Draw a road over the gap with limited ink, then run it and jump the drones.
+        /// <summary>Draw a road over the gap with limited ink, then run it past the red blocks.
         /// Platforms are line segments in the same coordinates used for drawing; the foot is swept
         /// across them in short steps, so narrow strokes cannot be skipped.</summary>
         class PathGame : Mini
@@ -15,8 +15,14 @@ namespace Endless.Game
             float remaining = Ink, x, y, vy, warning, landed = -1f;
             bool running, ground;
             Vector2? pen;
-            static readonly (float x, float speed, float offset)[] drones = { (-130f, 2.1f, 0f), (0f, 2.5f, 2f), (130f, 2.2f, 4.1f) };
-            float DroneY((float x, float speed, float offset) d) => -91f + 57f * Sin(g.elapsed * d.speed + d.offset);
+            // Fixed blocks: one from the bottom of the gap, one from the ceiling, one from the bottom again.
+            const float Ceiling = -185f, Bottom = 64f;
+            static readonly Rect[] blocks =
+            {
+                Rect.MinMaxRect(-168f, -64f, -116f, Bottom), Rect.MinMaxRect(10f, Ceiling, 55f, -42f), Rect.MinMaxRect(134f, -61f, 188f, Bottom),
+            };
+            // The body of the character, a little smaller than it looks.
+            Rect Body => Rect.MinMaxRect(x - 7f, y - 38f, x + 7f, y - 2f);
 
             public PathGame(EndlessGame game) : base(game) => Reset(false);
 
@@ -64,14 +70,14 @@ namespace Endless.Game
                     if (px >= -221f && px <= -9f) Erase();
                     if (px >= 9f && px <= 221f) Go();
                 }
-                else if (Mathf.Abs(px) < 370f && py >= -185f && py <= 94f) pen = new Vector2(px, py);
+                else if (Mathf.Abs(px) < 370f && py >= Ceiling && py <= 94f) pen = new Vector2(px, py);
             }
 
             public override void Move(float px, float py)
             {
                 if (pen == null || remaining <= 0f || running) return;
                 var from = pen.Value;
-                var to = new Vector2(Clamp(px, -370f, 350f), Clamp(py, -185f, 94f));
+                var to = new Vector2(Clamp(px, -370f, 350f), Clamp(py, Ceiling, 94f));
                 float len = (to - from).magnitude;
                 if (len < 2f) return;
                 float use = Mathf.Min(remaining, len);
@@ -114,11 +120,7 @@ namespace Endless.Game
                 else y = foot;
                 g.fx.fill = .9f * Clamp((x + 328f) / 644f);
                 bool caught = y > 153f;
-                foreach (var d in drones)
-                {
-                    float dy = DroneY(d);
-                    if (new Vector2(x - d.x, Clamp(dy, y - 34f, y - 10f) - dy).magnitude < 22f) caught = true;
-                }
+                foreach (var b in blocks) caught |= Body.Overlaps(b);
                 if (caught)
                 {
                     g.Burst(x, y - 14f, 12);
@@ -159,21 +161,13 @@ namespace Endless.Game
                 cv.BeginLayer();
                 foreach (var (a, b) in strokes) Road(a, b, Mint, 9f);
                 cv.EndLayer();
-                foreach (var d in drones)
+                cv.Line(-370f, Ceiling, 370f, Ceiling, Hex(0x0a3e21), 2f);
+                foreach (var b in blocks)
                 {
-                    float dx = d.x, dy = DroneY(d);
-                    cv.Dashed(dx, -158f, dx, -24f, Hex(0x7f3a34), 1.4f, 2f, 9f);
+                    g.Block(b.x, b.y, b.width, b.height, 4f, 8f, Coral, Hex(0x742f2a));
                     cv.Save();
-                    cv.Translate(0f, 0f, -4f);
-                    for (int side = -1; side <= 1; side += 2)
-                    {
-                        cv.Line(dx + side * 12f, dy, dx + side * 21f, dy - 9f, Coral, 3f);
-                        float wing = 10f * Cos(time * 42f);
-                        cv.Line(dx + side * 21f - wing, dy - 11f, dx + side * 21f + wing, dy - 11f, Coral, 3f);
-                    }
-                    g.Block(dx - 15f, dy - 9f, 30f, 19f, 8f, 8f, Coral, Hex(0x742f2a));
                     cv.Translate(0f, 0f, -8f);
-                    cv.Circle(dx, dy, 5f, Black, 16);
+                    cv.Rect(b.x + 4f, b.y + 4f, b.width - 8f, b.height - 8f, 2f, Hex(0x401714));
                     cv.Restore();
                 }
                 if (running) g.Streaks(x - 12f, y - 21f, 47f, 29f, Green, time * 4f);

@@ -8,9 +8,9 @@ namespace Endless.Game
     public partial class EndlessGame
     {
         /// <summary>Played once from the first loading bar. Keep at least one flat game at the front.</summary>
-        static readonly string[] once = { "pull", "drop", "lights", "arrows", "hammer", "path", "balance", "pipes", "tow" };
+        static readonly string[] once = { "pull", "drop", "lights", "arrows", "hammer", "path", "pipes" };
         /// <summary>Repeated forever afterwards.</summary>
-        static readonly string[] loop = { "runner", "tower", "cubes" };
+        static readonly string[] loop = { "runner", "tower", "cubes", "flight" };
 
         static string FirstStage => once[0];
 
@@ -60,7 +60,6 @@ namespace Endless.Game
             public abstract void Update(float dt);
             public virtual void Draw() { }
             public virtual void Render(in CourseView view) { }
-            public virtual float Tilt => 0f;
         }
 
         readonly Dictionary<string, Stage> stages = new Dictionary<string, Stage>();
@@ -77,9 +76,7 @@ namespace Endless.Game
             Add(new Stage { id = "arrows", name = "화살표 따라 누르기", limit = 10f, anchor = At(CellX(0), -88f, 84f), setup = PrepareRow, draw = DrawRow });
             Add(new Stage { id = "hammer", name = "망치로 블록 치기", limit = 18f, fill = HammerGame.Start, timerY = 260f, anchor = At(HammerGame.HeroX, HammerGame.PatrolTop + 3f, HammerGame.HeroHeight), create = () => new HammerGame(this) });
             Add(new Stage { id = "path", name = "길 그리기", anchor = At(-328f, -66f, 46f), create = () => new PathGame(this) });
-            Add(new Stage { id = "balance", name = "시소 균형 잡기", limit = 24f, fill = .072f, anchor = At(-338f, -81f, 76f), create = () => new BalanceGame(this) });
             Add(new Stage { id = "pipes", name = "배관 연결", anchor = At(-231f, 8f, 52f), create = () => new PipeGame(this) });
-            Add(new Stage { id = "tow", name = "극한 견인", limit = 36f, fill = .072f, anchor = At(-302f, 0f, 52f), create = () => new TowGame(this) });
             Add(new Stage
             {
                 id = "runner", name = "자동 러너", is3D = true, backdrop = true, anchor = At(0f, 87f, 114f), create = () => new RunnerGame(this),
@@ -96,6 +93,12 @@ namespace Endless.Game
                 id = "cubes", name = "큐브 채우기", is3D = true, limit = CubeGame.Limit, timerY = -284f, selectSeconds = 1.2f,
                 anchor = CubeGame.Anchor, create = () => new CubeGame(this),
                 transition = new Transition { enter = "stand", exit = "lie", enterBeats = 3f, enterUntil = 3.4f, exitBeats = 2f },
+            });
+            Add(new Stage
+            {
+                id = "flight", name = "협곡 비행", is3D = true, limit = FlightGame.Limit, timerY = -284f, selectSeconds = FlightGame.SelectSeconds,
+                anchor = FlightGame.Anchor, create = () => new FlightGame(this),
+                transition = new Transition { enter = "stand", exit = "lie", enterBeats = 4f, enterUntil = 3.4f, exitBeats = 2f },
             });
             // The menu shows each game once, in the order it is first played.
             foreach (var list in new[] { once, loop })

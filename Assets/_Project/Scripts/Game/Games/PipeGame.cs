@@ -244,7 +244,7 @@ namespace Endless.Game
             {
                 float time = g.time;
                 // A full outlet ends at the shared 90% mark, leaving the last 10% empty.
-                float outlet = -Left, outletWidth = GaugeX(1f) - outlet;
+                float outlet = -Left, outletWidth = FlatEdge - outlet;
                 cv.Rect(Left - 2f, Top - 2f, -2f * Left + 4f, -2f * Top + 4f, 8f, Black);
                 cv.Rect(-395f, -37f, 395f + Left, 74f, 0f, Green);
                 cv.Rect(outlet, -37f, outletWidth, 74f, 0f, Black);

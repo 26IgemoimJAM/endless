@@ -140,7 +140,7 @@ namespace Endless.Game
         Vector3? heroSpot;
 
         // The next bridge takes off from the exact place and size of the last pose, including
-        // board scaling and the seesaw's rotation.
+        // board scaling.
         void Hero(float x, float y, float height, Pose pose = null)
         {
             pose ??= new Pose();
