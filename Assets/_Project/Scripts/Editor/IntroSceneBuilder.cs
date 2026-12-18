@@ -22,6 +22,7 @@ namespace Endless.EditorTools
         const string MatDir = Root + "/Materials/Intro";
         const string GenDir = Root + "/Art/Generated";
         const string PH = Root + "/Art/PolyHaven";
+        const string SF = Root + "/Art/Sketchfab";   // CC-BY models, see Assets/_Project/Art/Sketchfab/CREDITS.md
 
         // Room extents (meters). The window is in the +Z wall, the desk against the -X wall.
         const float RoomMinX = -2.6f, RoomMaxX = 2.6f, RoomMinZ = -2.2f, RoomMaxZ = 3.6f, RoomH = 2.7f;
@@ -30,10 +31,8 @@ namespace Endless.EditorTools
         const float DeskTop = 0.75f, DeskDepth = 0.7f, DeskWidth = 1.5f, DeskZ = 0.8f;
         static float DeskFrontX => RoomMinX + DeskDepth;
 
-        // Monitor (27", 16:9) and its screen canvas.
-        const float MonW = 0.615f, MonH = 0.358f, MonD = 0.022f;
+        // Monitor screen canvas (the screen itself comes from the Dell P2314H model).
         public const int ScreenPxW = 1600, ScreenPxH = 900;
-        const float ScreenScale = 0.6f / ScreenPxW; // 1600 x 900 px -> 0.600 x 0.3375 m
         public const float FillFactor = 0.97f;      // must match IntroDirector.fillFactor
 
         [MenuItem("Endless/Build Intro Scene")]
@@ -43,6 +42,7 @@ namespace Endless.EditorTools
             ConfigureTextures();
             ConfigureModels();
             ClearGeneratedBoxes();
+            probeLitOnly.Clear();
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -51,6 +51,10 @@ namespace Endless.EditorTools
             BuildDesk(out var screenCanvas, out var screenView);
             MarkStatic(GameObject.Find("Room").transform, 1f);
             MarkStatic(GameObject.Find("Desk Setup").transform, DeskLightmapScale);
+            // The camera only ever looks at the desk corner: spend the texels there.
+            SetLightmapScale("Room/Wall Left", 4f);    // the wall behind the monitor
+            SetLightmapScale("Room/Floor", 1.5f);
+            SetLightmapScale("Room/Wall Back", 1.5f);
             BuildProbes();
 
             // Seated-ish eye height, ~1.5 m back and a touch to the right of the monitor.
@@ -67,7 +71,7 @@ namespace Endless.EditorTools
         // ------------------------------------------------------------------ baked GI
 
         // The camera spends the whole intro close to the desk: give it denser lightmaps.
-        const float DeskLightmapScale = 4f;
+        const float DeskLightmapScale = 8f;
         // Below this size (m) an object is lit by light probes rather than its own lightmap.
         const float ProbeLitSize = 0.2f;
 
@@ -107,9 +111,9 @@ namespace Endless.EditorTools
             ls.realtimeGI = false;
             ls.mixedBakeMode = MixedLightingMode.Shadowmask;
             ls.lightmapper = LightingSettings.Lightmapper.ProgressiveGPU;
-            ls.lightmapResolution = 40f;
+            ls.lightmapResolution = 50f;
             ls.lightmapPadding = 4;
-            ls.lightmapMaxSize = 2048;
+            ls.lightmapMaxSize = 4096;
             ls.directSampleCount = 64;
             ls.indirectSampleCount = 1024;
             ls.environmentSampleCount = 1024;
@@ -145,6 +149,54 @@ namespace Endless.EditorTools
                 AssetDatabase.DeleteAsset(AssetDatabase.GUIDToAssetPath(guid));
         }
 
+        static readonly HashSet<Renderer> probeLitOnly = new HashSet<Renderer>();
+
+        static void SetLightmapScale(string path, float scale)
+        {
+            var go = GameObject.Find(path);
+            if (go == null) { Debug.LogWarning("[IntroSceneBuilder] No " + path); return; }
+            var so = new SerializedObject(go.GetComponent<MeshRenderer>());
+            so.FindProperty("m_ScaleInLightmap").floatValue = scale;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>
+        /// A warm bulb under the desk lamp's shade: a pool of light on the desk and a soft glow on the
+        /// wall give the corner a focus and a warm/cool contrast with the window light. Baked only.
+        /// </summary>
+        static void AddLampLight(GameObject lamp)
+        {
+            // The socket sits in the middle of the shade; the shade opens along the socket's -up,
+            // tilted down a little toward the desk.
+            Transform socket = null;
+            foreach (var t in lamp.GetComponentsInChildren<Transform>())
+                if (t.name == "industrial_pipe_lamp_bulb") socket = t;
+            var dir = (-socket.up + Vector3.down * 0.5f).normalized;
+            var bulb = new GameObject("Lamp Bulb").AddComponent<Light>();
+            bulb.transform.SetParent(lamp.transform.parent, true);
+            bulb.transform.position = socket.position + dir * 0.03f;
+            bulb.transform.rotation = Quaternion.LookRotation(dir);
+            bulb.type = LightType.Spot;
+            bulb.spotAngle = 110f;
+            bulb.innerSpotAngle = 40f;
+            bulb.range = 2.2f;
+            bulb.color = new Color(1f, 0.72f, 0.45f);
+            bulb.intensity = 0.9f;
+            bulb.lightmapBakeType = LightmapBakeType.Baked;
+            bulb.shadows = LightShadows.Soft;
+            bulb.shapeRadius = 0.02f;
+            // Faint fill from the same bulb leaking out of the shade.
+            var leak = new GameObject("Lamp Leak").AddComponent<Light>();
+            leak.transform.SetParent(bulb.transform, false);
+            leak.type = LightType.Point;
+            leak.range = 1.2f;
+            leak.color = bulb.color;
+            leak.intensity = 0.05f;
+            leak.lightmapBakeType = LightmapBakeType.Baked;
+            leak.shadows = LightShadows.Soft;
+            leak.shapeRadius = 0.02f;
+        }
+
         static void MarkStatic(Transform root, float lightmapScale)
         {
             const StaticEditorFlags flags = StaticEditorFlags.ContributeGI | StaticEditorFlags.BatchingStatic |
@@ -157,7 +209,7 @@ namespace Endless.EditorTools
                 bool small = r.bounds.size.magnitude < ProbeLitSize;
                 bool foliage = r.name.Contains("plant");
                 bool hasUv2 = mesh != null && mesh.uv2 != null && mesh.uv2.Length > 0;
-                if (small || foliage || !hasUv2)
+                if (small || foliage || !hasUv2 || probeLitOnly.Contains(r))
                 {
                     // Tiny or leafy parts would get only a few blotchy texels: light them by probes.
                     r.receiveGI = ReceiveGI.LightProbes;
@@ -393,17 +445,25 @@ namespace Endless.EditorTools
 
             // Everything on the desk faces +X (toward the room); local +X runs along world +Z.
             var facing = Quaternion.Euler(0f, -90f, 0f);
-            screen = BuildMonitor(desk, new Vector3(RoomMinX + 0.27f, DeskTop, DeskZ), facing, out view);
-            BuildKeyboard(desk, new Vector3(DeskFrontX - 0.2f, DeskTop, DeskZ - 0.02f), facing);
-            BuildMouse(desk, new Vector3(DeskFrontX - 0.2f, DeskTop, DeskZ + 0.33f), facing);
+            screen = BuildMonitor(desk, new Vector3(RoomMinX + 0.22f, DeskTop, DeskZ), facing, out view);
+            // Apple Magic Keyboard (with numpad, 41.9 cm wide); its front edge is the model's +Z.
+            var keyboard = PlaceGlb(desk, "apple_magic_keyboard", 0.0844f, new Vector3(DeskFrontX - 0.2f, DeskTop, DeskZ + 0.02f), 90f);
+            foreach (var r in keyboard.GetComponentsInChildren<Renderer>()) probeLitOnly.Add(r);   // keys are too small for lightmap texels
+            BuildMousePad(desk, new Vector3(DeskFrontX - 0.2f, DeskTop, DeskZ + 0.36f), facing);
+            // ~11.5 cm mouse, buttons toward the monitor.
+            PlaceGlb(desk, "computer_mouse", 0.0575f, new Vector3(DeskFrontX - 0.19f, DeskTop + 0.003f, DeskZ + 0.37f), 188f);
 
             // Props (Poly Haven, CC0).
-            Place(desk, "industrial_pipe_lamp", new Vector3(RoomMinX + 0.2f, DeskTop, DeskZ - 0.58f), 60f, 0.5f);
+            var lamp = Place(desk, "industrial_pipe_lamp", new Vector3(RoomMinX + 0.2f, DeskTop, DeskZ - 0.58f), 60f, 0.5f);
+            AddLampLight(lamp);
             Place(desk, "potted_plant_04", new Vector3(RoomMinX + 0.18f, DeskTop, DeskZ + 0.6f), 0f, 0.3f);
-            float a4Top = PlacePart(desk, "office_notepads", "office_notepads_a4_stack", new Vector3(DeskFrontX - 0.27f, DeskTop, DeskZ - 0.42f), -84f, 0.2f);
-            PlacePart(desk, "stationery_supplies", "stationery_supplies_pen_blue", new Vector3(DeskFrontX - 0.25f, a4Top, DeskZ - 0.38f), 115f, 0.5f);
-            PlacePart(desk, "office_notepads", "office_notepads_sticky_stack", new Vector3(DeskFrontX - 0.1f, DeskTop, DeskZ - 0.62f), 12f, 0.2f);
-            PlacePart(desk, "office_notepads", "office_notepads_yellow_pad", new Vector3(RoomMinX + 0.2f, DeskTop, DeskZ - 0.31f), -95f, 0.2f);
+            // Document folder with A4 sheets (pages are 2.1 x 2.97 model units), long side toward the viewer.
+            var folder = PlaceGlb(desk, "document_file_folder", 0.1f, new Vector3(DeskFrontX - 0.27f, DeskTop, DeskZ - 0.45f), 84f);
+            float folderTop = Bounds(folder).max.y;
+            PlacePart(desk, "stationery_supplies", "stationery_supplies_pen_blue", new Vector3(DeskFrontX - 0.25f, folderTop, DeskZ - 0.4f), 115f, 0.5f);
+            PlacePart(desk, "office_notepads", "office_notepads_sticky_stack", new Vector3(DeskFrontX - 0.08f, DeskTop, DeskZ - 0.66f), 12f, 0.2f);
+            // Spiral notepad (already in metres); spiral edge away from the viewer.
+            PlaceGlb(desk, "single_spiral_notepad", 1f, new Vector3(RoomMinX + 0.2f, DeskTop, DeskZ - 0.33f), 84f);
             PlacePart(desk, "stationery_supplies", "stationery_supplies_pencilcup", new Vector3(RoomMinX + 0.16f, DeskTop, DeskZ + 0.36f), 0f, 0.3f);
         }
 
@@ -433,117 +493,81 @@ namespace Endless.EditorTools
             return pos.y + b.size.y;
         }
 
-        static RectTransform BuildMonitor(Transform parent, Vector3 standBase, Quaternion facing, out LoadingScreenView view)
+        /// <summary>
+        /// Instantiates a Sketchfab glTF model at <paramref name="scale"/>, turned by <paramref name="yaw"/>
+        /// (world, degrees), so its footprint is centred on pos.xz and it rests on pos.y.
+        /// </summary>
+        static GameObject PlaceGlb(Transform parent, string file, float scale, Vector3 pos, float yaw)
+        {
+            var prefab = Load<GameObject>($"{SF}/{file}.glb");
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            go.transform.SetParent(parent, true);
+            go.transform.localScale = go.transform.localScale * scale;
+            go.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * go.transform.rotation;
+            var b = Bounds(go);
+            go.transform.position += new Vector3(pos.x - b.center.x, pos.y - b.min.y, pos.z - b.center.z);
+            return go;
+        }
+
+        static Bounds Bounds(GameObject go)
+        {
+            var rs = go.GetComponentsInChildren<Renderer>();
+            var b = rs[0].bounds;
+            foreach (var r in rs) b.Encapsulate(r.bounds);
+            return b;
+        }
+
+        static RectTransform BuildMonitor(Transform parent, Vector3 footprint, Quaternion facing, out LoadingScreenView view)
         {
             var mon = new GameObject("Monitor").transform;
             mon.SetParent(parent);
-            mon.SetPositionAndRotation(standBase, facing);
+            mon.SetPositionAndRotation(footprint, facing);
 
-            var plastic = Lit("MonitorBody", new Color(0.035f, 0.035f, 0.038f), null, null, 0.35f, 0.2f);
+            // Dell P2314H, 23" (54 cm wide). Its screen faces the model's -X; the monitor root faces its -Z.
+            var model = PlaceGlb(mon, "dell_p2314h_monitor", 0.12f, footprint, -180f);
+            model.name = "Dell P2314H";
+
+            // The model's screen shows a desktop wallpaper: turn it into dark glass and put the
+            // loading UI canvas exactly on it.
+            MeshRenderer panel = null;
+            foreach (var r in model.GetComponentsInChildren<MeshRenderer>())
+                if (r.name == "Object_85") panel = r;
             var glass = Lit("MonitorGlass", new Color(0.004f, 0.004f, 0.005f), null, null, 0.92f);
-            var alu = Lit("MonitorStand", new Color(0.32f, 0.32f, 0.34f), null, null, 0.6f, 0.95f);
-
-            // Stand: flat base, neck; panel center ~0.29 m above the desk.
-            const float panelY = 0.29f;
-            LocalBox(mon, "Base", new Vector3(0f, 0.006f, 0.07f), new Vector3(0.26f, 0.012f, 0.2f), alu);
-            LocalBox(mon, "Neck", new Vector3(0f, 0.16f, 0.1f), new Vector3(0.06f, 0.3f, 0.022f), alu);
-            LocalBox(mon, "Back Housing", new Vector3(0f, panelY - 0.01f, MonD / 2f + 0.012f), new Vector3(0.42f, 0.24f, 0.026f), plastic);
-
-            var panel = new GameObject("Panel", typeof(MeshFilter), typeof(MeshRenderer)).transform;
-            panel.SetParent(mon, false);
-            panel.localPosition = new Vector3(0f, panelY, 0f);
-            panel.localRotation = Quaternion.Euler(4f, 0f, 0f); // top tilted slightly back
-            var mesh = SlabMesh("MonitorPanel", MonW, MonH, MonD, 0.005f);
-            panel.GetComponent<MeshFilter>().sharedMesh = mesh;
-            panel.GetComponent<MeshRenderer>().sharedMaterials = new[] { plastic, glass };
+            panel.sharedMaterial = glass;
+            var mb = panel.GetComponent<MeshFilter>().sharedMesh.bounds;
+            Vector3 min = Vector3.positiveInfinity, max = Vector3.negativeInfinity;
+            for (int i = 0; i < 8; i++)
+            {
+                var corner = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                var local = mon.InverseTransformPoint(panel.transform.TransformPoint(corner));
+                min = Vector3.Min(min, local);
+                max = Vector3.Max(max, local);
+            }
 
             // World-space screen just in front of the glass (viewer looks along +Z).
             var canvasGo = new GameObject("Screen Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
-            canvasGo.transform.SetParent(panel, false);
+            canvasGo.transform.SetParent(mon, false);
             canvasGo.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
             var screen = (RectTransform)canvasGo.transform;
             screen.sizeDelta = new Vector2(ScreenPxW, ScreenPxH);
-            screen.localScale = Vector3.one * ScreenScale;
-            screen.localPosition = new Vector3(0f, 0.0055f, -MonD / 2f - 0.0004f);
+            float width = max.x - min.x, height = max.y - min.y;
+            // Fit 16:9 inside the panel; the glass around it is black anyway.
+            screen.localScale = Vector3.one * Mathf.Min(width / ScreenPxW, height / ScreenPxH);
+            screen.localPosition = new Vector3((min.x + max.x) / 2f, (min.y + max.y) / 2f, min.z - 0.0006f);
             screen.localRotation = Quaternion.identity;
             canvasGo.GetComponent<CanvasScaler>().dynamicPixelsPerUnit = 3f;
             view = BuildLoadingUi(screen);
             return screen;
         }
 
-        static void BuildKeyboard(Transform parent, Vector3 pos, Quaternion facing)
+        static void BuildMousePad(Transform parent, Vector3 pos, Quaternion facing)
         {
-            var kb = new GameObject("Keyboard").transform;
-            kb.SetParent(parent);
-            kb.SetPositionAndRotation(pos, facing);
-
-            var caseMat = Lit("KeyboardCase", new Color(0.13f, 0.13f, 0.14f), null, null, 0.55f, 0.85f);
-            var plate = Lit("KeyboardPlate", new Color(0.05f, 0.05f, 0.055f), null, null, 0.3f);
-            var keyMat = Lit("KeyCaps", new Color(0.075f, 0.075f, 0.08f), null, null, 0.38f);
-
-            const float u = 0.019f, baseH = 0.016f;
-            float width = 15 * u + 0.022f, depth = 6 * u + 0.016f;
-            // Case lies flat: slab built in XY, rotated so its "front" faces up.
-            var body = new GameObject("Case", typeof(MeshFilter), typeof(MeshRenderer)).transform;
-            body.SetParent(kb, false);
-            body.localPosition = new Vector3(0f, baseH / 2f, 0f);
-            body.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            body.GetComponent<MeshFilter>().sharedMesh = SlabMesh("KeyboardCase", width, depth, baseH, 0.006f);
-            body.GetComponent<MeshRenderer>().sharedMaterials = new[] { caseMat, plate };
-
-            // Key caps combined into one mesh (75% layout, rows from the far edge).
-            float[][] rows =
-            {
-                new[] { 1f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 },
-                new[] { 1f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2 },
-                new[] { 1.5f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.5f },
-                new[] { 1.75f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2.25f },
-                new[] { 2.25f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.75f, 1 },
-                new[] { 1.25f, 1.25f, 1.25f, 6.25f, 1, 1, 1, 1, 1 },
-            };
-            var cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
-            var parts = new List<CombineInstance>();
-            for (int r = 0; r < rows.Length; r++)
-            {
-                float z = (2.5f - r) * u;
-                float x = -7.5f * u;
-                foreach (float w in rows[r])
-                {
-                    float kx = x + w * u / 2f;
-                    float h = r == 0 ? 0.006f : 0.008f;
-                    var m = Matrix4x4.TRS(new Vector3(kx, baseH + h / 2f - 0.001f, z), Quaternion.identity,
-                        new Vector3(w * u - 0.0028f, h, u - 0.0028f));
-                    parts.Add(new CombineInstance { mesh = cube, transform = m });
-                    x += w * u;
-                }
-            }
-            var keysMesh = SaveMesh("KeyCaps", m2 => m2.CombineMeshes(parts.ToArray(), true, true));
-            var keys = new GameObject("Keys", typeof(MeshFilter), typeof(MeshRenderer));
-            keys.transform.SetParent(kb, false);
-            keys.GetComponent<MeshFilter>().sharedMesh = keysMesh;
-            keys.GetComponent<MeshRenderer>().sharedMaterial = keyMat;
-        }
-
-        static void BuildMouse(Transform parent, Vector3 pos, Quaternion facing)
-        {
-            var root = new GameObject("Mouse").transform;
+            var root = new GameObject("Mouse Pad").transform;
             root.SetParent(parent);
             root.SetPositionAndRotation(pos, facing);
             var pad = Lit("MousePad", new Color(0.03f, 0.03f, 0.035f), null, null, 0.08f);
-            var shell = Lit("MouseShell", new Color(0.06f, 0.06f, 0.065f), null, null, 0.5f);
-            LocalBox(root, "Pad", new Vector3(0f, 0.0015f, 0.02f), new Vector3(0.28f, 0.003f, 0.24f), pad);
-            var mouse = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            mouse.name = "Mouse Body";
-            Object.DestroyImmediate(mouse.GetComponent<Collider>());
-            mouse.transform.SetParent(root, false);
-            mouse.transform.localPosition = new Vector3(0f, 0.012f, 0.03f);
-            mouse.transform.localRotation = Quaternion.Euler(0f, -8f, 0f);
-            mouse.transform.localScale = new Vector3(0.062f, 0.036f, 0.11f);
-            mouse.GetComponent<Renderer>().sharedMaterial = shell;
+            LocalBox(root, "Pad", new Vector3(0f, 0.0015f, 0f), new Vector3(0.28f, 0.003f, 0.24f), pad);
         }
-
-        static Mesh SlabMesh(string name, float w, float h, float d, float radius)
-            => SaveMesh(name, m => PhoneMesh.Fill(m, w, h, d, radius));
 
         static Mesh SaveMesh(string name, System.Action<Mesh> fill)
         {
