@@ -1,0 +1,56 @@
+<!doctype html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION | 70%: reveal the person pulling the bar. -->
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#17191c">
+  <title>로딩 중</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-scene="title" data-phase="loading">
+  <canvas id="game" width="1280" height="720" tabindex="0" aria-label="오른쪽 방향키를 누르고 있으면 로딩이 진행됩니다."></canvas>
+  <section id="start-screen" class="screen" aria-label="컴퓨터 앞에 앉은 사람의 시점">
+    <button id="start" type="button" aria-label="모니터 속 START를 마우스로 누르기">START</button>
+  </section>
+  <nav class="game-tools" aria-label="게임 조작">
+    <button id="mute" type="button" aria-label="소리 끄기" title="소리 (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM17 8q5 4 0 8"/><path id="mute-slash" d="m4 3 17 18" hidden/></svg></button>
+    <button id="pause" type="button" aria-label="일시정지" title="일시정지 (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6v12M16 6v12"/></svg></button>
+    <button id="restart" type="button" aria-label="처음부터" title="처음부터 (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7 7 0 1 1 1 8M5 4v6h6"/></svg></button>
+  </nav>
+  <section id="pause-screen" class="screen" aria-label="일시정지" hidden>
+    <p>일시정지</p><button id="resume" type="button">계속</button>
+  </section>
+  <aside class="prototype-tools" aria-label="프로토타입 검토 도구">
+    <button id="stage-toggle" type="button" aria-expanded="false" aria-controls="stage-menu">단계 선택 <kbd>F2</kbd></button>
+    <section id="stage-menu" aria-label="프로토타입 단계 이동" hidden>
+      <div class="stage-heading"><strong>단계 이동</strong><button id="stage-close" type="button" aria-label="단계 메뉴 닫기">닫기 · Esc</button></div>
+      <p id="stage-current" role="status"></p>
+      <div class="stage-grid">
+        <button id="jump-title" type="button">처음 · 컴퓨터 START</button>
+        <button id="jump-loading" type="button">0~70% · 책상 로딩</button>
+        <button id="jump-story" type="button">70% · 이야기</button>
+        <button id="jump-reveal" type="button">70% · 졸라맨 발견</button>
+        <button id="jump-2d" type="button">1단계 · 2D / 99%</button>
+        <button id="jump-3d" type="button">2단계 · 3D / 99.9%</button>
+        <button id="jump-route" type="button">3단계 · 바깥 길</button>
+        <button id="jump-cable" type="button">ERROR 01 · 전선</button>
+        <button id="jump-pressure" type="button">ERROR 02 · 압력</button>
+        <button id="jump-sync" type="button">ERROR 03 · 동기화</button>
+        <button id="jump-next" type="button">다음 맵 · 미션 정리 확인</button>
+      </div>
+      <div class="stage-navigation"><button id="stage-prev" type="button">← 이전 단계</button><button id="stage-next" type="button">다음 단계 →</button></div>
+      <small>메뉴가 열려 있는 동안 게임은 멈춥니다.</small>
+    </section>
+  </aside>
+  <button id="touch-pull" class="touch-pull" type="button" aria-label="누르고 있으면 오른쪽으로 당기기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+  <button id="touch-jump" class="touch-pull touch-jump" type="button" aria-label="점프"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+  <button id="touch-heave" class="touch-pull touch-heave" type="button" aria-label="힘을 모았다 놓아 당기기">E</button>
+  <span id="accessible-status" class="sr-only" role="status">시작 버튼을 누르세요.</span>
+  <script src="config.js"></script>
+  <script src="view3d.js"></script>
+  <script src="minigames.js"></script>
+  <script src="desktop.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

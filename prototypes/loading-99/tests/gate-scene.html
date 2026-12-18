@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- Component render fixture: static states only, no automated player. -->
+<html lang="ko"><meta charset="utf-8"><title>Gate render fixture</title>
+<style>body{margin:0;background:#121a15}canvas{display:block;width:100vw;height:100vh}</style>
+<canvas id="scene" width="1280" height="720"></canvas>
+<script src="../config.js"></script><script src="../minigames.js"></script><script src="../view3d.js"></script>
+<script>
+const mode=new URLSearchParams(location.search).get('case')||'clear';
+const canvas=document.getElementById('scene'),texture=document.createElement('canvas');texture.width=1280;texture.height=720;
+const tune=new Proxy({},{get:(_,key)=>CONFIG[key].value}),mini=createLoadingMinigames(texture.getContext('2d'),tune),m=mini.create(0);
+m.solved=mode!=='error';m.links.fill(m.solved);mini.drawSurface(m,.2);
+const edge=1080*.34,opening=mode==='opening',next=mode==='next';
+createLoadingView3D(canvas.getContext('2d')).render({layer:next?4:3,x:edge+72,fillX:edge,jump:0,tether:72,effort:0,
+  rig:{head:[0,-49],limbs:[{points:[[0,-18],[0,-37]]},{points:[[0,-18],[-19,0]]},{points:[[0,-18],[24,0]]}],sweat:[]},
+  personScale:1.45,width:126,terrain:1,outside:1,ribbonWidth:64,ribbonThickness:8,obstacles:[],
+  stations:next?[]:[{x:edge,kind:0,texture,open:opening?.58:0}],activeKind:0,
+  yaw:.58,pitch:.6,distance:1720,focal:1460,targetY:120,deviceWidth:tune.deviceWidth,gateLead:tune.gateLead,
+  firstPersonFocal:tune.firstPersonFocal,firstPersonEyeBack:tune.firstPersonEyeBack,
+  focus:opening?.3:next||mode==='error'?0:1,heroAlpha:opening?.6:next||mode==='error'?1:0,
+  handTarget:mini.handTarget(m),fx:opening||next?null:{kind:mode==='error'?'error':'clear',at:edge,age:.25,duration:1.25}});
+</script></html>

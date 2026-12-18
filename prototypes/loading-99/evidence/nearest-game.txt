@@ -1,0 +1,1 @@
+Nearest game: Progressbar95; this version instead reveals a stick figure physically pulling the bar when the camera zooms at 70%. No falling-segment minigame or referenced game art is used.

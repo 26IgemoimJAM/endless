@@ -1,0 +1,16 @@
+<!doctype html>
+<!-- Static poses of the real first-person travel camera. -->
+<html lang="ko"><meta charset="utf-8"><title>Travel camera fixture</title>
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#121a15}iframe{display:block;border:0;width:100%;height:100%}</style>
+<iframe id="pose" title="이동 시점 검토"></iframe>
+<script>
+const q=new URLSearchParams(location.search),frame=document.getElementById('pose'),blend=Number(q.get('blend')??1);
+frame.onload=()=>{
+ const w=frame.contentWindow,s=w.game.state,c=w.CONFIG;
+ s.travelStarted=blend>0;s.travelBlend=blend;s.effort=blend>0?.8:0;
+ if(q.has('at')){s.barX=Number(q.get('at'));s.runX=s.barX+72;}
+ s.miniDone=[c.miniCableAt,c.miniPressureAt,c.miniSyncAt].map(at=>s.barX>at.value*1080);
+ w.game.step(0);
+};
+frame.src='../?stage=3&manual=1&scene=play';
+</script></html>

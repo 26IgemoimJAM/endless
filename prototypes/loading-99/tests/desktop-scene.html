@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- Static poses of the real opening renderer; no scripted gameplay. -->
+<html lang="ko"><meta charset="utf-8"><title>Desktop render fixture</title>
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#17191c}iframe{display:block;border:0;width:100%;height:100%}</style>
+<iframe id="pose" title="컴퓨터 1인칭 시작 장면 검토"></iframe>
+<script>
+const query=new URLSearchParams(location.search),frame=document.getElementById('pose'),p=Math.max(0,Math.min(1,Number(query.get('p')??.5))),mode=query.get('mode')||'load';
+frame.onload=()=>{
+  const w=frame.contentWindow,s=w.game.state;s.desktopActive=true;
+  if(mode==='zoom'){s.phase='zoom';s.progress=.7;s.zoom=p;}
+  else if(mode==='story'){s.phase='story';s.progress=.7;s.storyTime=Number(query.get('page')||0)*w.CONFIG.storyLineSeconds.value+1;}
+  else if(mode==='click'){s.phase='desk-click';s.deskTime=p*w.CONFIG.desktopClickHold.value;}
+  else{s.phase='loading';s.progress=p*.7;}
+  if(query.get('cursor')==='outside')w.dispatchEvent(new w.PointerEvent('pointermove',{clientX:3000,clientY:3000}));
+  w.game.step(0);
+};
+frame.src='../?manual=1&scene=play';
+</script></html>

@@ -1,0 +1,281 @@
+method: native-headless-chrome-screenshot-and-syntax-check
+syntax_check: pass
+reference: references/loading-bar-folded-annotated.png
+stage_3_render_1280_720: pass
+stage_3_render_800_450: pass
+stage_3_sharp_vertical_and_horizontal_folds: visually_inspected
+stage_3_green_fill_follows_folded_strip: visually_inspected
+stage_3_character_on_fill_boundary: visually_inspected
+stage_2_enclosed_renderer_preserved: visually_inspected
+screenshots:
+  - evidence/folded-stage3.png
+  - evidence/folded-stage3-small.png
+  - evidence/unchanged-stage2.png
+input_helper: not_assessed
+input_helper_reason: packaged Windows run stopped without creating its picture
+vertical_climb_live_feel: awaiting_user_play
+unity: out_of_scope
+iteration_6:
+  scope: first_person_loading_repairs_and_camera
+  syntax_config_minigames_view3d_game: pass
+  logic_node_vm:
+    cable_wrong_target_preserves_progress: pass
+    cable_drag_all_three_matches: pass
+    cable_keyboard_all_three_matches: pass
+    pressure_held_forever_does_not_solve: pass
+    pressure_pulsing_in_green_range_solves: pass
+    pressure_pointer_cancel_releases: pass
+    sync_miss_preserves_round: pass
+    sync_three_hits_solves: pass
+    solved_state_does_not_repeat_rounds: pass
+  integration_node_vm:
+    each_preview_enters_first_person: pass
+    transition_freezes_loading_position: pass
+    pause_freezes_transition: pass
+    each_solved_device_returns_to_same_layer_and_position: pass
+    prior_preview_devices_marked_done: pass
+  keep_bar_hauling: manually_reviewed_preserved
+  render_method: native_headless_chrome_screenshot
+  camera_entry: visually_inspected
+  outside_folded_path_retained_in_first_person: visually_inspected
+  cable_pressure_sync: visually_inspected
+  small_window_800_450: visually_inspected
+  screenshots:
+    - evidence/mini-camera-entry.png
+    - evidence/mini-cable.png
+    - evidence/mini-pressure.png
+    - evidence/mini-sync.png
+    - evidence/mini-cable-small.png
+  live_interactive_browser: not_assessed
+  live_interactive_browser_reason: browser_access_unavailable_in_chat_and_packaged_windows_runner_produced_no_picture
+  camera_motion_and_difficulty_feel: awaiting_user_play
+iteration_7:
+  scope: same_world_device_from_stickman_eye_height
+  standalone_screen_overlay: removed
+  camera: interpolate_exterior_eye_and_look_to_actual_head_then_reverse
+  bar_and_tether_attachment_visible: visually_inspected_and_geometry_checked
+  device_controls_and_hands: world_projected
+  pressure_station_move: 0.59_to_0.55_avoids_upward_fold_occlusion
+  sync_station_move: 0.83_to_0.80_places_device_on_horizontal_ledge
+  node_regression: pass
+  node_command: node prototypes/loading-99/tests/world-device.test.cjs
+  perspective_hit_roundtrips: 120_passed
+  checks:
+    - controls_and_rope_attachment_inside_view_for_idle_and_pulling_pose
+    - camera_exterior_join_preserved
+    - cable_pointer_drag_through_projected_controls
+    - pump_hit_region_and_pointer_cancel
+    - pump_requires_balancing
+    - sync_button_hit_region_and_three_successful_presses
+    - pause_and_resume_during_camera_transition
+    - all_three_repairs_return_to_same_bar_and_position
+    - finite_canvas_coordinates_during_camera_motion
+  native_screenshots:
+    - evidence/eye-outside.png
+    - evidence/eye-transition.png
+    - evidence/eye-cable.png
+    - evidence/eye-pressure.png
+    - evidence/eye-sync.png
+    - evidence/eye-cable-small.png
+  screenshots_status: visually_inspected
+  live_browser_input_and_motion_feel: not_assessed
+  live_browser_reason: local_interactive_browser_access_unavailable_in_this_chat
+iteration_8:
+  scope: readable_front_device_and_error_repair_loop
+  reference: references/loading-error-before.png
+  camera: centered_front_view_at_stickman_eye_height_with_bar_and_tether_retained
+  device_width: 104_to_168
+  cause_text_size: 22_or_40_to_48_on_device_material
+  instruction_text_size: 21_or_34_to_44_on_device_material
+  error_encounter:
+    stop_seconds: 0.85
+    faults: [transmission_disconnected, pressure_lost, signal_misaligned]
+    discovered_error_blocks_repair_input: pass
+    cleared_indicator: green_ERROR_CLEARED
+    cleared_seconds: 1.2
+  syntax: pass
+  regression_command: node prototypes/loading-99/tests/world-device.test.cjs
+  regression_result: pass
+  perspective_hit_roundtrips: 120_passed
+  pause_and_original_bar_return: pass
+  visible_control_and_tether_geometry: pass
+  screenshots:
+    - evidence/error-stop.png
+    - evidence/error-front-cable.png
+    - evidence/error-front-pressure.png
+    - evidence/error-front-sync.png
+    - evidence/error-front-small.png
+  front_composition_and_small_window_readability: visually_inspected
+  live_browser_play_and_motion_feel: awaiting_user_play
+iteration_9:
+  scope: physical_blocking_gates_repair_effects_clean_maps_and_70_percent_story
+  physical_gate:
+    position: crosses_ribbon_ahead_of_fill_front
+    model: thick_two_leaves_posts_lintel_and_threshold
+    solve: split_leaves_open_then_remove_entire_gate
+    no_progress_until_opening_returns_control: pass
+    camera: curved_approach_around_gate_to_forward_view
+    bar_tether_and_control_projection: pass
+  completed_missions:
+    removed_on_return: pass
+    absent_during_gap_zoom: pass
+    absent_on_next_map_even_with_reset_completion_flags: pass
+    mission_layout_limited_to_terrain_reveal_map: true
+  effects:
+    discover: coral_ring_fragments_and_warning_sound
+    repair: green_double_ring_fragments_check_and_success_chime
+    pointer_cable_keyboard_pump_and_sync_all_emit_clear: pass
+    pause_freezes_effect_age: pass
+    reduced_motion: smaller_quieter_effects_without_edge_flash
+    audio_listening: not_assessed
+  story:
+    START_opens_normal_loading: pass
+    triggers_at_70_percent_only: pass
+    two_pages_then_zoom: pass
+    progress_frozen_at_70_during_story: pass
+    pause_freezes_story: pass
+    review_url: '?reveal=1&scene=play'
+  syntax: pass
+  node_regression: pass
+  command: node prototypes/loading-99/tests/world-device.test.cjs
+  perspective_hits: 120_passed
+  screenshots_live_render_states:
+    - evidence/gate-blocks-path.png
+    - evidence/gate-front.png
+    - evidence/gate-front-small.png
+    - evidence/gate-pressure-front.png
+    - evidence/story-70-first.png
+    - evidence/story-70-friend.png
+  screenshots_static_component_fixture:
+    fixture: tests/gate-scene.html
+    scenes:
+      - evidence/gate-clear-pop.png
+      - evidence/gate-opening.png
+      - evidence/gate-clean-next.png
+  visual_status: inspected
+  live_browser_play_and_timing_feel: awaiting_user_play
+iteration_10:
+  scope: visible_haul_through_open_gate_and_continuous_camera_return
+  motion_references:
+    - references/awesome-opus5-5-videos/prompts/twoclipping-402193.md
+    - references/awesome-opus5-5-videos/prompts/howdevelop-733090.md
+  application_notes: references/loading-99-motion-notes.md
+  sequence: repair_hold_then_unlock_then_open_then_brace_then_haul_through_then_resume
+  automatic_haul_seconds: 2.6
+  automatic_bar_path_distance: 31
+  gate_stays_at_original_world_position: pass
+  gate_fade_after_bar_front_crosses_plane: pass
+  character_and_bar_remain_on_same_horizontal_ledge: pass
+  rope_attachment_retained: pass
+  pause_freezes_hauling_and_camera: pass
+  return_updates_checkpoint_at_crossed_position: pass
+  next_map_old_missions_absent: pass
+  70_percent_story_preserved: pass
+  regression_command: node prototypes/loading-99/tests/world-device.test.cjs
+  regression: pass
+  perspective_roundtrips: 120_passed
+  syntax: pass
+  fixture: tests/traversal-scene.html
+  fixture_method: static_poses_of_real_game_renderer_no_scripted_player
+  inspected_final_screenshots:
+    - evidence/pass-middle.png
+    - evidence/pass-crossed.png
+    - evidence/pass-returned.png
+    - evidence/pass-third-gate.png
+    - evidence/pass-small.png
+  live_browser_motion_and_audio_feel: awaiting_user_play
+iteration_11:
+  scope: seated_first_person_computer_opening
+  reference: references/desktop-firstperson-framing.png
+  art: original_canvas_room_desk_monitor_keyboard_mouse_and_own_hands
+  third_person_character: absent
+  reference_photo_used_at_runtime: false
+  flow: monitor_START_then_mouse_press_then_continuous_screen_entry_then_existing_loading
+  click_hold_seconds: 0.35
+  screen_entry_seconds: 1.5
+  checks:
+    monitor_button_hit_matches_overlay: pass
+    room_click_does_not_start: pass
+    semantic_button_and_keyboard_follow_same_flow: pass
+    duplicate_start_prevented: pass
+    loading_remains_zero_during_entry: pass
+    pause_freezes_entry_time: pass
+    70_percent_story_and_zoom_preserved: pass
+    all_three_gate_crossings_and_clean_next_map: pass
+  regression_command: node prototypes/loading-99/tests/world-device.test.cjs
+  regression: pass
+  syntax: pass
+  screenshots:
+    live_title_renderer:
+      - evidence/desktop-title.png
+      - evidence/desktop-title-small.png
+    static_real_renderer_poses:
+      fixture: tests/desktop-scene.html
+      frames:
+        - evidence/desktop-click.png
+        - evidence/desktop-enter.png
+        - evidence/desktop-enter-end.png
+  visual_status: inspected_at_1280_720_and_800_450
+  live_browser_input_and_motion_feel: awaiting_user_play
+iteration_12:
+  scope: keep_computer_view_until_70_then_continuous_reveal_and_persistent_first_person_travel
+  reference: references/travel-firstperson-request.png
+  intro:
+    START_click_does_not_zoom: pass
+    desk_visible_during_0_to_70: pass
+    story_remains_on_monitor: pass
+    story_then_overlapping_monitor_and_stickman_zoom: pass
+    cursor_and_arrow_shape_confined_to_monitor: visually_inspected_and_logic_checked
+    pause_uses_normal_menu_cursor: implemented
+    monitor_text_enlarged: true
+  travel:
+    exterior_composition_until_first_right_input: pass
+    continuous_eye_height_entry_before_movement: pass
+    hands_tether_and_filled_bar_follow_real_progress: visually_inspected
+    folding_route_camera_uses_path_direction_and_surface_up: implemented
+    repairing_and_passing_gate_keep_active_first_person: pass
+    next_map_keeps_first_person_and_no_old_missions: pass
+    camera_entry_pause: pass
+  syntax: pass
+  regression_command: node prototypes/loading-99/tests/world-device.test.cjs
+  regression: pass
+  perspective_roundtrips: 120_passed
+  fixtures:
+    - tests/desktop-scene.html
+    - tests/travel-scene.html
+    - tests/traversal-scene.html
+  static_real_renderer_poses:
+    - evidence/desk-loading-held.png
+    - evidence/desk-story-held.png
+    - evidence/desk-reveal-enter.png
+    - evidence/desk-reveal-person.png
+    - evidence/desk-held-small.png
+    - evidence/desk-cursor-bounded.png
+    - evidence/travel-outside.png
+    - evidence/travel-first-person.png
+    - evidence/travel-fold.png
+    - evidence/travel-passage.png
+    - evidence/travel-passage-end.png
+    - evidence/travel-small.png
+  visual_status: inspected
+  live_browser_camera_feel: awaiting_user_play
+iteration_13:
+  scope: prototype_stage_navigation_and_team_branch_handoff
+  trigger: top_left_stage_button_or_F2
+  destinations: 11
+  tests:
+    all_preset_buttons_initialize_correct_stage: pass
+    old_held_input_and_camera_state_reset: pass
+    menu_freezes_simulation_and_clears_held_input: pass
+    Escape_closes_menu: pass
+    previous_and_next_stage: pass
+    R_restarts_selected_stage_instead_of_original_URL: pass
+    menu_title_starts_full_intro_from_review_URL: pass
+    existing_desktop_story_first_person_and_gate_flow: pass
+  regression_command: node prototypes/loading-99/tests/world-device.test.cjs
+  syntax: pass
+  screenshots:
+    - evidence/stage-menu.png
+    - evidence/stage-menu-small.png
+  visual_status: inspected_at_1280_720_and_800_450
+  live_browser_play: awaiting_user_play

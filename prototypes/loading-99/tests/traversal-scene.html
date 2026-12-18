@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- Static poses of the real game renderer, not a scripted player. -->
+<html lang="ko"><meta charset="utf-8"><title>Traversal render fixture</title>
+<style>html,body{margin:0;background:#121a15;width:100%;height:100%;overflow:hidden}iframe{display:block;border:0;width:100%;height:100%}</style>
+<iframe id="pose" title="정적 통과 연출 검토"></iframe>
+<script>
+const query=new URLSearchParams(location.search),p=Math.max(0,Math.min(1,Number(query.get('p')??.5))),kind=Number(query.get('mini')||1),mode=query.get('mode')||'pass';
+const frame=document.getElementById('pose');
+frame.onload=()=>{
+  const w=frame.contentWindow,g=w.game,s=g.state,c=w.CONFIG,val=k=>c[k].value;
+  const start=s.barX;s.mini.solved=true;s.mini.clearAnnounced=true;s.mini.links.fill(true);s.mini.pressure=.65;s.mini.held=val('pressureHold');s.mini.round=3;
+  if(query.get('fp')==='1'){s.travelStarted=true;s.travelBlend=1;}
+  s.fx=null;s.gateTransit={at:start,barStart:start,walkStart:0};s.phase=mode==='open'?'gate-open':'gate-pass';
+  s.focusTime=p*(mode==='open'?val('gateLatchSeconds')+val('gateOpenSeconds'):val('gatePassSeconds'));
+  const t=Math.max(0,Math.min(1,(s.focusTime-val('gatePullAnticipation'))/(val('gatePassSeconds')-val('gatePullAnticipation'))));
+  const move=t*t*t*(t*(t*6-15)+10);
+  if(mode!=='open'){
+    s.barX=start+val('gatePassDistance')*move;s.runX=s.barX+72;s.walk=(s.barX-start)/val('gateWalkDistance');
+    s.effort=1;s.tension=.85;s.bracing=s.focusTime<val('gatePullAnticipation');
+  }
+  g.step(0);
+};
+frame.src=`../?stage=3&mini=${kind}&manual=1&scene=play`;
+</script></html>

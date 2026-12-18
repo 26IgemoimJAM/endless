@@ -2,6 +2,8 @@
 
 팀 공용 게임 개발 저장소입니다. [Claude Code Game Studios](https://github.com/Donchitos/Claude-Code-Game-Studios)를 포함하며, Codex·Gemini CLI·Claude Code에서 같은 기획과 코드를 사용합니다.
 
+현재 게임은 [로딩 99% 웹 프로토타입](prototypes/loading-99/README.md)입니다. 실행 방법과 조작은 해당 안내를 참고하세요. 왼쪽 위 **단계 선택 / F2**로 시작·70% 이야기·2D·3D·바깥 길·각 에러 수리 구간을 바로 검토할 수 있습니다.
+
 | 사용하는 도구 | 시작 방법 |
 | --- | --- |
 | GPT / Codex | 이 폴더를 열고 `ccgs-start로 시작해줘` 또는 `$ccgs-start` |

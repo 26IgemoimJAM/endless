@@ -1,0 +1,11 @@
+not_assessed	packaged_headless_check	Windows helper returned no screenshot; not counted as passed
+manual	boots	pass	local browser loaded with no captured console errors
+manual	start	pass	START hides title and shows lower loading bar
+manual	input	pass	right held three seconds reached 42 percent
+manual	reveal	pass	70 percent zoom reveals the same stick figure inside the unfilled bar
+manual	release	pass	76 percent remained unchanged after releasing right
+manual	pause	pass	P shows pause; resume continues same run
+manual	restart	pass	R returned progress to zero
+manual	decimal	pass	right input after reveal reached 99.6 percent
+not_assessed	human_playtest	awaiting user play; discovery and feel are not yet assessed
+not_assessed	mobile	no physical touch device tested

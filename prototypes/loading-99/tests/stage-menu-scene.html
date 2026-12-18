@@ -1,0 +1,6 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>Stage menu fixture</title>
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0}</style>
+<iframe id="pose" title="단계 선택 메뉴 검토"></iframe><script>
+const frame=document.getElementById('pose');frame.onload=()=>frame.contentWindow.game.toggleStageMenu(true);
+frame.src='../?stage=3&scene=play&manual=1';
+</script></html>

@@ -1,0 +1,5 @@
+한 화면	하나의 Canvas와 카메라 확대	game.js:draw
+70퍼센트	진행 0.7에서 같은 졸라맨 위치 확대	game.js:camera
+조그만한 졸라맨	작은 선화 사람의 걷기와 줄 당기기	game.js:person
+너무 html적인 디자인은 아니었으면	웹 패널을 제거하고 게임 그림과 최소 버튼만 표시	index.html
+Unity	later: 이번 웹 버전에서 실행하지 않음
