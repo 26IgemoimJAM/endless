@@ -17,7 +17,7 @@ namespace Endless.Game
         {
             public Stage from2, to;
             public double start, pressed;
-            public int firstStep;
+            public int firstStep, completed;
             public float at, remaining;
             public Vector3 from; // take-off: centre x, y and height
             public float[] phrase;
@@ -52,7 +52,7 @@ namespace Endless.Game
             int first = Mathf.Max(musicStep, (int)Math.Ceiling(beats * 2.0));
             var b = bridge = new Bridge
             {
-                from2 = stage, to = destination, firstStep = first, start = first * .5, pressed = beats,
+                from2 = stage, to = destination, firstStep = first, start = first * .5, pressed = beats, completed = round,
                 from = heroSpot ?? new Vector3(316f, 0f, 70f), fill0 = fx.fill, detail0 = fx.detail, hammer0 = fx.hammerTurn,
             };
             // The plan creates the next course, so the leap can preview it without playing it.
@@ -258,6 +258,67 @@ namespace Endless.Game
                 if (i % 6 == 0) cv.Line(r, 0f, r + 18f * strength, 0f, Mint, 2f);
                 else cv.Circle(r, 0f, 1.5f, HexA(0x86ffb9, .67f), 8);
             }
+            cv.Restore();
+        }
+
+        // The bar shows the magnified last slice; the type shows total progress: 99 -> 99.5 -> 99.8 ->
+        // 99.9 -> 99.95 ... Decimal places are built as glyphs, so a long run never rounds up to 100%.
+        static readonly int[] progressDigits = { 0, 5, 8, 9 };
+
+        /// <param name="n">Stages completed, from 1.</param>
+        void ProgressType(float t, int n)
+        {
+            float enter = 1f - Mathf.Pow(1f - Clamp(t / .65f), 3f);
+            float leave = Sq(Clamp((t - 2.85f) / .75f));
+            if (enter <= 0f || leave >= 1f) return;
+            float spin = Smooth((t - .75f) / 1.25f);
+            int phase = (n - 1) % 3, places = (n - 1) / 3 + 1;
+            int from = progressDigits[phase], to = progressDigits[phase + 1];
+            float value = from + (to - from) * spin;
+            string prefix = places <= 6 ? "99." + new string('9', places - 1) : "99.999\u202699";
+            bool addDigit = phase == 0, addPoint = addDigit && places == 1;
+            float reveal = addDigit ? 1f - Mathf.Pow(1f - Clamp((t - .6f) / .65f), 3f) : 1f;
+            float flash = 1f - Clamp(Mathf.Abs(t - 2f) / .38f);
+
+            float digit = cv.Measure("9", 100f, 1), slot = cv.Measure(prefix, 100f, 1);
+            float fixedWidth = addPoint ? cv.Measure("99", 100f, 1) : slot;
+            float width = fixedWidth + (slot + digit - fixedWidth) * reveal + 56f;
+            // Slide into the clear space beside a vertical board, staying upright.
+            float vertical = Mix(fx.vertical, destination.upright ? 1f : 0f, fx.dive);
+            float side = vertical * vertical * vertical;
+            float boardEdge = 115f * unit / scale;
+            float available = 850f + (465f - boardEdge - 850f) * side;
+            float size = Mathf.Min(3.38f, available / width);
+            float focus = Sq(Sin(Mathf.PI * Clamp((t - 1f) / 2f)));
+            cv.Save();
+            cv.Translate(side * (boardEdge + 465f) / 2f, -132f + 96f * (1f - enter) - 85f * leave - 47f * focus);
+            cv.Scale(size, size);
+            cv.Translate(-width / 2f, 35f);
+            cv.Alpha *= enter * (1f - leave);
+            Color top = Hex(0x1c9252), bottom = Hex(0x0b4728);
+            void Glyph(string text, float x, float y) => cv.Text(text, x, y, 100f, top, 1, bottom);
+            Glyph(addPoint ? "99" : prefix, 0f, 0f);
+            cv.Save();
+            cv.Alpha *= reveal;
+            cv.Translate(fixedWidth, 0f);
+            cv.Scale(Mathf.Max(reveal, .001f), 1f);
+            cv.Translate(-fixedWidth, 0f);
+            if (addPoint) Glyph(".", fixedWidth, 0f);
+            // Only the changing column rolls upward, like a mechanical counter.
+            cv.ClipRect(slot - 1f, -76f, digit + 2f, 80f);
+            int current = Mathf.FloorToInt(value);
+            float offset = (value - current) * 80f;
+            Glyph(current.ToString(), slot, -offset);
+            if (current < to) Glyph((current + 1).ToString(), slot, 80f - offset);
+            if (flash > 0f && current >= to - 1)
+            {
+                cv.Alpha *= flash;
+                cv.Text(to.ToString(), slot, current == to ? -offset : 80f - offset, 100f, Green, 1);
+            }
+            cv.Restore();
+            cv.Translate(width - 50f, -39f);
+            cv.Scale(.48f, .48f);
+            cv.Text("%", 0f, 0f, 100f, Hex(0x41c976), 1);
             cv.Restore();
         }
     }

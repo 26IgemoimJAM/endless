@@ -8,6 +8,7 @@ Shader "Endless/Neon"
     {
         _Intensity ("Intensity", Float) = 1
         [NoScaleOffset] _FontA ("Menu font atlas", 2D) = "white" {}
+        [NoScaleOffset] _FontB ("Digit font atlas", 2D) = "white" {}
     }
     SubShader
     {
@@ -30,6 +31,7 @@ Shader "Endless/Neon"
                 float _Intensity;
             CBUFFER_END
             TEXTURE2D(_FontA); SAMPLER(sampler_FontA);
+            TEXTURE2D(_FontB); SAMPLER(sampler_FontB);
 
             struct Attributes { float4 positionOS : POSITION; float4 color : COLOR; float3 uv : TEXCOORD0; };
             struct Varyings { float4 positionCS : SV_POSITION; float4 color : COLOR; float3 uv : TEXCOORD0; };
@@ -46,11 +48,12 @@ Shader "Endless/Neon"
             half4 frag(Varyings i) : SV_Target
             {
                 half alpha = i.color.a;
-                // uv.z: 0 = plain shape, 1 = text from the font atlas.
+                // uv.z picks the font atlas: 0 = plain shape, 1 = menu, 2 = digits.
                 if (i.uv.z > .5)
                 {
                     half a = SAMPLE_TEXTURE2D_LOD(_FontA, sampler_FontA, i.uv.xy, 0).a;
-                    alpha *= a;
+                    half b = SAMPLE_TEXTURE2D_LOD(_FontB, sampler_FontB, i.uv.xy, 0).a;
+                    alpha *= i.uv.z > 1.5 ? b : a;
                     clip(alpha - .004); // empty texels must not write depth
                 }
                 return half4(i.color.rgb * _Intensity, alpha);

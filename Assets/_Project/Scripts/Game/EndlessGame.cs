@@ -213,14 +213,16 @@ namespace Endless.Game
         {
             // Installed Windows fonts, with fallbacks; nothing to ship with the build.
             cv.AddFont(Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Segoe UI", "Arial" }, 48), 48, FontStyle.Bold, "게임 선택");
+            cv.AddFont(Font.CreateDynamicFontFromOSFont(new[] { "Arial", "Segoe UI" }, 180), 180, FontStyle.Bold, "0123456789.%\u2026");
             fontBlock = new MaterialPropertyBlock();
         }
 
         // A dynamic font can move to a new texture whenever it meets a new character.
         void BindFonts()
         {
-            if (cv.FontTexture(0) == null) return;
+            if (cv.FontTexture(0) == null || cv.FontTexture(1) == null) return;
             fontBlock.SetTexture("_FontA", cv.FontTexture(0));
+            fontBlock.SetTexture("_FontB", cv.FontTexture(1));
             neonRenderer.SetPropertyBlock(fontBlock);
         }
 

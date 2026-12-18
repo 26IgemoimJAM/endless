@@ -106,6 +106,7 @@ namespace Endless.Game
             if (stage != null && stage.upright) cv.Translate(0f, 9f * fx.impact * unit / scale);
             if (bridge != null)
             {
+                ProgressType(bridge.at, bridge.completed);
                 Orbit(bridge.at);
             }
             if (course != null && !owner.backdrop) course.Render(view);

@@ -30,6 +30,7 @@ namespace Endless.Game
             { "tow", "M2 12h6l4-8 4 16 3-8h3M19 9l3 3-3 3" },
             { "runner", "M3 21 8 3h8l5 18M12 4v3m0 4v3m0 4v3" },
             { "tower", "M8 22V2h8v20M3 20h5M16 15h5M3 10h5M16 5h5" },
+            { "cubes", "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" },
         };
 
         bool MenuAvailable => mode != "burst" && mode != "idle" && mode != "load" && mode != "lost" && mode != "off" && mode != "over" && mode != "retry";

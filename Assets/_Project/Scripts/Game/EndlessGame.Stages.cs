@@ -10,7 +10,7 @@ namespace Endless.Game
         /// <summary>Played once from the first loading bar. Keep at least one flat game at the front.</summary>
         static readonly string[] once = { "pull", "drop", "lights", "arrows", "hammer", "path", "balance", "pipes", "tow" };
         /// <summary>Repeated forever afterwards.</summary>
-        static readonly string[] loop = { "runner", "tower" };
+        static readonly string[] loop = { "runner", "tower", "cubes" };
 
         static string FirstStage => once[0];
 
@@ -90,6 +90,12 @@ namespace Endless.Game
                 id = "tower", name = "계단 탑 쌓기", is3D = true, limit = TowerGame.Limit, timerY = 280f, selectSeconds = 1.5f,
                 anchor = At(0f, TowerGame.LiftY - 35f, 70f), create = () => new TowerGame(this),
                 transition = new Transition { enter = "stand", exit = "lie", enterBeats = 4f, enterUntil = 3.4f, exitBeats = 2f },
+            });
+            Add(new Stage
+            {
+                id = "cubes", name = "큐브 채우기", is3D = true, limit = CubeGame.Limit, timerY = -284f, selectSeconds = 1.2f,
+                anchor = CubeGame.Anchor, create = () => new CubeGame(this),
+                transition = new Transition { enter = "stand", exit = "lie", enterBeats = 3f, enterUntil = 3.4f, exitBeats = 2f },
             });
             // The menu shows each game once, in the order it is first played.
             foreach (var list in new[] { once, loop })
