@@ -30,7 +30,7 @@ function scene(width,height){
   });
   const run=src=>vm.runInContext(src,env);
   for(const file of ['plumbing-config.js','plumbing.js','motion.js','minigames.js','stage-order.js','course.js','transition.js','runner-config.js','runner.js',
-    'tower-config.js','tower.js','game.js']){
+    'tower-config.js','tower.js','maze-config.js','maze.js','game.js']){
     run(fs.readFileSync(path.join(__dirname,'..',file),'utf8'));
   }
   return {run,stack,ctx};
@@ -150,7 +150,7 @@ test('the arrow game leads to the hammer and nine flat games lead to an endless 
   const seen=[run('firstStage()')];
   while(seen.length<14)seen.push(run('nextStage("'+seen.at(-1)+'")'));
   assert.deepEqual(seen,['pull','drop','lights','arrows','hammer','path','balance','pipes','tow',
-    'runner','tower','runner','tower','runner']);
+    'runner','tower','maze','runner','tower']);
   run('prepare("runner");fx.detail=1;playStage();draw(0)');
   assert.equal(run('mode'),'runner');
   assert.equal(stack.length,0);
@@ -180,6 +180,9 @@ test('3D games only name shared transition styles',()=>{
   }
   assert.equal(run('planTransition(stages.runner,stages.runner).stands'),false);
   assert.equal(run('planTransition(stages.tower,stages.runner).timing.beats'),8);
+  assert.equal(run('planTransition(stages.tower,stages.maze).stands'),false);
+  assert.equal(run('planTransition(stages.tower,stages.maze).timing.beats'),11);
+  assert.equal(run('planTransition(stages.maze,stages.runner).gapReward'),.9);
   assert.equal(run('planTransition(stages.pull,stages.drop).timing.beats'),4);
 });
 for(const [w,h] of [[1280,720],[390,844]]){

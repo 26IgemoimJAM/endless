@@ -6,7 +6,7 @@ const stageOrder={
   // Played once from the first loading bar. Keep at least one flat game at the front.
   once:['pull','drop','lights','arrows','hammer','path','balance','pipes','tow'],
   // Repeated forever afterwards.
-  loop:['runner','tower']
+  loop:['runner','tower','maze']
 };
 const firstStage=()=>stageOrder.once[0];
 // The menu shows each game once, in the order it is first played.

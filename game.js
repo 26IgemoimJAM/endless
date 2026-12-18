@@ -55,7 +55,7 @@ const boardStages=[
 // Look games up by id. stage-order.js decides when each one is played.
 const stages=Object.fromEntries([
   {id:'ready',name:'게임 선택',hint:'90%에서 클릭'},
-  ...boardStages,...extraStages,runnerStage,towerStage
+  ...boardStages,...extraStages,runnerStage,towerStage,mazeStage
 ].map(game=>[game.id,game]));
 for(const id of stageIds())if(!stages[id])throw new Error('Unknown game in stage-order.js: '+id);
 let mini=null;
@@ -188,6 +188,7 @@ function hammerLiquid(start,end,y,height,radius,shaft){
 }
 function track(){
   const turn=bridge?.stands?clamp((bridge.at-2)/(bridge.enter.at-2)):0;
+  const cameraReveal=bridge?.enter?.camera;
   const roll=turn*turn*(3-2*turn);
   const p=fx.dive, u=unit/scale;
   const mix=(a,b)=>a+(b-a)*p;
@@ -202,7 +203,8 @@ function track(){
   const inset=mixAt(7-2*opened,hammerShaft.inset*z,shaft);
   const inside=length-2*inset;
   const end=length/2, top=-height/2;
-  const remaining=mix(1-fx.fill,1-initialFill(destination));
+  const carriedGap=(1-fx.fill)*(1-(bridge?.gapReward??0));
+  const remaining=mix(carriedGap,cameraReveal ? .1 : 1-initialFill(destination));
   const boundary=end-inset-inside*remaining;
 
   // Extend the already loaded portion out of view instead of drawing another bar.
@@ -210,7 +212,8 @@ function track(){
   const shown=length+Math.min(reach,fx.open*reach+inside*9*p)*clamp(1-1.4*shaft)**3;
   const left=end-shown;
   const phase=bridge?clamp((bridge.at-1)/2):0;
-  const emphasis=phase>0&&phase<1?Math.sin(Math.PI*phase)*(1-roll):0;
+  const emphasis=phase>0&&phase<1?Math.sin(Math.PI*phase)*(1-roll)*
+    (cameraReveal?1-smooth((bridge.at-2.05)/.5):1):0;
   const push=emphasis*emphasis;
   const thickness=1-.4*emphasis+.88*push;
   c.save();
@@ -347,7 +350,7 @@ function progressType(t,n){
   c.translate(x,y);
   c.scale(size,size);
   c.translate(-width/2,35);
-  c.globalAlpha=enter*(1-leave);
+  c.globalAlpha*=enter*(1-leave);
   const ink=c.createLinearGradient(0,-72,0,3);
   ink.addColorStop(0,'#1c9252');
   ink.addColorStop(1,'#0b4728');
@@ -384,7 +387,7 @@ function orbit(t){
   if(strength<=0)return;
   const radius=74+115*strength;
   c.save();
-  c.globalAlpha=strength;
+  c.globalAlpha*=strength;
   c.rotate((t-2)*1.9);
   for(let i=0;i<3;i++){
     c.beginPath();
@@ -404,21 +407,24 @@ function orbit(t){
 function drawBridge(){
   const t=bridge.at;
   if(t<.32||t>=3.4)return;
+  const fade=bridge.enter?.camera?1-smooth((t-2.14)/.38):1;
+  if(!fade)return;
   // Land when the road reaches full depth, just before the runner takes over.
   const flightTime=u=>bridge.course&&u>2?2+(u-2)/(landAt-2):u;
   const [x,y]=flightPoint(flightTime(t)),[dx,,targetHeight]=landing();
   const tail=Math.min(.43,t-.32,3.4-t);
   const hit=clamp(t-2);
+  c.save();c.globalAlpha*=fade;
   ripple(0,128,hit,184);
   ripple(0,128,clamp((hit-.12)*1.35),110);
   flashLines(x,y,clamp((flightTime(t)-3)*2.8),92,mint);
-  c.save();
+  const alpha=c.globalAlpha;
   for(let i=4;i>=0;i--){
     const u=flightTime(t-tail*i/4),[px,py]=flightPoint(u);
     if(i&&tail<.05)continue;
     const dir=u<2?Math.sign(-bridge.from.x)||1:Math.sign(dx)||1;
     const size=mixAt(mixAt(bridge.from.h,134,easeOut((u-.32)/1.68)),targetHeight,clamp(u-2)**2);
-    c.globalAlpha=clamp((3.4-t)/.16)*(i?.26/i:1);
+    c.globalAlpha=alpha*clamp((3.4-t)/.16)*(i?.26/i:1);
     const leap=Math.sin(Math.PI*clamp((u-.32)/1.68))+Math.sin(Math.PI*clamp(u-2));
     // Keep the stride open in the air, even at the widest part of the squash.
     pictogram(px,py+size*.5,size,{dir,run:1,phase:.64*Math.sin((u-2)*5.5),jump:leap,
@@ -895,8 +901,12 @@ function drawFlat(active){
   if(shown?.stage.backdrop)shown.course.render(shown.view);
   if(active.upright)c.translate(0,9*fx.impact*unit/scale);
   if(bridge){
+    c.save();
+    if(bridge.enter?.camera)c.globalAlpha*=1-smooth((bridge.at-2.14)/.38);
+    if(bridge.exit?.camera)c.globalAlpha*=smooth((bridge.at-.73)/.4);
     progressType(bridge.at,bridge.completed);
     orbit(bridge.at);
+    c.restore();
   }
   if(shown&&!shown.stage.backdrop)shown.course.render(shown.view);
   const covered=shown?shown.solid?1:shown.view.open:0;

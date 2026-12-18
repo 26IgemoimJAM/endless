@@ -14,7 +14,8 @@ const icons={
   pipes:'M3 6h10a5 5 0 0 1 5 5v10M3 12h9v9M3 4v10M10 21h10',
   tow:'M2 12h6l4-8 4 16 3-8h3M19 9l3 3-3 3',
   runner:'M3 21 8 3h8l5 18M12 4v3m0 4v3m0 4v3',
-  tower:'M8 22V2h8v20M3 20h5M16 15h5M3 10h5M16 5h5'
+  tower:'M8 22V2h8v20M3 20h5M16 15h5M3 10h5M16 5h5',
+  maze:'M3 16V3h18v18H3v-2m4-3V7h10v10H7m4-4v-2h6'
 };
 const ids=stageIds();
 const choices=ids.map(id=>{

@@ -15,11 +15,15 @@ const enterStyles={
   // The bar turns upright, then the course takes over from exactly that bar.
   stand:{at:2.54,solid:true},
   // The flat bar fades while the course opens from the same strip.
-  unfold:{at:2.35,solid:false}
+  unfold:{at:2.35,solid:false},
+  // The course owns the horizontal bar and raises the camera over its front wall.
+  reveal:{at:2.59,camera:true}
 };
 const exitStyles={
   // The course closes into a flat strip and the bar fades in.
   fold:{solid:false},
+  // Keep the maze's bar visible while its camera returns to the front.
+  align:{solid:true,camera:true},
   // The course itself turns and lies down as the bar.
   lie:{solid:true}
 };
@@ -27,7 +31,7 @@ const landAt=3.24;
 // Where track() leaves the standing bar: cap, green edge and half its width.
 const standingBar={top:-240,front:145,half:42};
 // Where track() draws the flat bar at 90%: cap, green edge and half its height.
-const flatBar={cap:400,edge:316,half:42};
+const flatBar={cap:400,edge:316,half:42,inset:5};
 
 // Map a clock in beats to bridge time, stretching only the turns.
 function bridgeTiming(exit=0,enter=0,until=3){
@@ -47,8 +51,9 @@ function planTransition(from,to){
   const course=into?to.create():null;
   course?.enter?.(style);
   return {enter,exit:out?exitStyles[out.exit]:null,course,
+    gapReward:out?.gapReward??0,
     stands:!!enter?.solid,
-    timing:bridgeTiming(out?.exitBeats,enter?.solid?into.enterBeats:0,into?.enterUntil)};
+    timing:bridgeTiming(out?.exitBeats,enter?.solid||enter?.camera?into.enterBeats:0,into?.enterUntil)};
 }
 
 /* Every render gets the same view:
@@ -77,7 +82,7 @@ function bridgeView(b,changing,from,to,current){
   }
   if(!b.course||t<b.enter.at)return null;
   const progress=clamp((t-b.enter.at)/(landAt-b.enter.at));
-  return {course:b.course,stage:to,solid:b.enter.solid,
+  return {course:b.course,stage:to,solid:b.enter.solid||b.enter.camera,
     view:courseView('enter',progress,t,{bridged:true,lead:b.remaining})};
 }
 
