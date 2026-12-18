@@ -1,15 +1,16 @@
 // PROTOTYPE - NOT FOR PRODUCTION
 'use strict';
 // Round boundaries are represented by a count of nines, never a floating-point 100.
-let scene, state, best = 0, transition;
+let scene, state, best = 0, preview, camera;
 const mouse = { x:-1, y:-1 };
 const near = (x,y,r) => Math.hypot(mouse.x-x,mouse.y-y) <= r;
 const inside = (x,y,w,h) => mouse.x>=x && mouse.x<=x+w && mouse.y>=y && mouse.y<=y+h;
 const clamp = x => Math.min(1,Math.max(0,x));
 const smooth = x => x*x*(3-2*x);
-const labels = ['공사장','운동회','자동화 공장'];
-const tasks = ['인부를 점선 칸으로 옮기세요','초록 구간에서 클릭해 당기세요','크기에 맞춰 기어를 끌어 놓으세요'];
-const endX = 1072, barY = 637;
+// The same right cap stays in frame. Each new view divides its remaining length by ten.
+const cap=1180, seam=360, barY=360, barHeight=360;
+const endX=cap-(cap-seam)/10, brick=(endX-seam)/6;
+const atTip=()=>inside(endX-43,barY-barHeight/2,cap-endX+56,barHeight);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 try { best=Number(localStorage.getItem('last-ten.best')) || 0; } catch {}
 function percent(depth,part=0) {
@@ -20,6 +21,7 @@ function percent(depth,part=0) {
 }
 function reset() {
   seed = Number(params.get('seed')) || CONFIG.seed;
+  preview=null;
   state = {t:0, score:0, kind:-1, phase:'load', progress:0, pointer:mouse, drag:null, gained:'', fx:[]};
 }
 function shuffle(list){
@@ -30,34 +32,38 @@ function shuffle(list){
   return list;
 }
 // Each axle separation equals the two pitch radii. The motor and output never move.
-function gearLine() {
-  const sizes=state.score===2?[80,48,64]:shuffle([48,64,80]);
-  let x=384, previous=0;
+function gearLine(score) {
+  const sizes=score===2?[80,48,64]:shuffle([48,64,80]);
+  let x=492, previous=0;
   return [64,...sizes,64].map((r,i)=>{
     if(i) x+=previous+r;
     previous=r;
-    return {x,y:306,r,live:i===0,filled:i===0||i===4};
+    return {x,y:278,r,live:i===0,filled:i===0||i===4};
   });
 }
-function beginRound() {
-  const s=state;
+function planRound(last) {
+  const s={score:last.score,kind:last.kind,pointer:mouse,gained:''};
   const k=s.score<3?s.score:(s.kind+1+Math.floor(rng()*2))%3;
   const speed=Math.min(tune.maxSpeed,1+Math.max(0,s.score-2)*tune.ramp);
   Object.assign(s,{t:0,kind:k,speed,phase:'work',drag:null,fx:[],progress:0,
     left:[tune.siteTime,tune.tugTime,tune.millTime][k]/speed,
     hover:0, flash:0, success:false, pulls:0, lastSweep:-1, rotation:0});
   s.limit=s.left;
-  s.rows=[0,1,2].map(i=>({x:472,y:301+95*i,worker:-1,count:0,elapsed:0}));
-  s.workers=[0,1,2].map(i=>({x:132+i*103,y:490,placed:false}));
-  s.gears=gearLine();
-  s.parts=shuffle([48,64,80]).map((r,i)=>({x:431+209*i,y:497,r,placed:false}));
+  s.shown=0;
+  s.rows=[0,1,2].map(i=>({x:seam+brick/2,y:240+120*i,worker:-1,count:0,elapsed:0}));
+  s.workers=[0,1,2].map(i=>({x:94+i*103,y:360,placed:false}));
+  s.gears=gearLine(s.score);
+  s.parts=shuffle([48,64,80]).map((r,i)=>({x:517+225*i,y:451,r,placed:false}));
+  return s;
+}
+function beginRound(){
+  state=preview||planRound(state);
+  preview=null;
   scene='play';
 }
-function burst(x,y,color) {
-  for(let i=0;i<(reduced?2:10);i++){
-    const angle=i*2.4;
-    state.fx.push({x,y,vx:Math.cos(angle)*95,vy:Math.sin(angle)*80-60,life:0.42,color});
-  }
+function burst(x,y) {
+  if(reduced)return;
+  for(let i=0;i<6;i++)state.fx.push({x,y,angle:Math.PI*i/3,life:.25});
 }
 function complete() {
   const s=state;
@@ -67,16 +73,12 @@ function complete() {
     best=s.score;
     try { localStorage.setItem('last-ten.best',String(best)); } catch {}
   }
-  burst(endX,barY,GREEN);
+  preview=planRound(s);
+  burst(endX,barY);
   tone(660,.27,'sine');tone(990,.45,'sine');
 }
 function zoom() {
-  // Freeze the outgoing world and unfold the next one inside the stalled tip.
-  const frame=document.createElement('canvas');
-  frame.width=canvas.width; frame.height=canvas.height;
-  frame.getContext('2d').drawImage(canvas,0,0);
-  const intro=scene==='title';
-  transition={frame,x:intro?952:endX,y:intro?360:barY};
+  camera=scene==='title'?null:state;
   beginRound();
   state.phase='zoom'; state.age=0;
   tone(330,.32,'sine');
@@ -91,7 +93,7 @@ function pull() {
   if(s.success) {
     s.pulls++;
     s.progress=s.pulls/tune.pulls;
-    burst(640,242,GREEN);tone(300+80*s.pulls,.22,'triangle');
+    burst(750,257);tone(300+80*s.pulls,.22,'triangle');
     if(s.pulls>=tune.pulls) complete();
   } else tone(115,.16,'triangle');
 }
@@ -101,7 +103,7 @@ function itemAt(){
   if(s.kind===2) return s.parts.find(g=>!g.placed && near(g.x,g.y,g.r+16));
 }
 function target() {
-  return state.kind===0?state.rows.find(a=>a.worker<0 && inside(402,a.y-47,704,94)):
+  return state.kind===0?state.rows.find(a=>a.worker<0 && inside(seam-15,a.y-60,cap-seam+15,120)):
     state.gears.find(g=>!g.filled && near(g.x,g.y,tune.snapRadius));
 }
 function drop() {
@@ -116,10 +118,11 @@ function drop() {
     dest.elapsed=0;
   } else {
     dest.filled=true;
+    dest.placedAt=s.t;
     for(let i=1;i<s.gears.length;i++) s.gears[i].live=s.gears[i].filled && s.gears[i-1].live;
     s.progress=s.parts.filter(g=>g.placed).length/3;
   }
-  burst(dest.x,dest.y,GOLD);tone(460,.16,'triangle');
+  burst(dest.x,dest.y);tone(460,.16,'triangle');
   if(s.kind===2 && s.gears[4].live) complete();
 }
 function update(dt) {
@@ -127,19 +130,21 @@ function update(dt) {
   if(scene==='pause'||scene==='over')return;
   if(s.phase==='zoom'){
     s.age+=dt;
-    if(s.age>=tune.zoom){s.phase='work';transition=null;}
+    if(s.age>=tune.zoom){s.phase='work';camera=null;}
     return;
   }
   s.t+=dt;
+  if(scene==='title' && s.t>=tune.loading && !preview)preview=planRound(s);
   if(scene!=='play')return;
   s.rotation+=dt*s.speed;
+  s.shown=reduced?s.progress:s.shown+(s.progress-s.shown)*(1-Math.exp(-dt*19));
   s.flash=Math.max(0,s.flash-dt);
   s.fx=s.fx.filter(p=>{
-    p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=340*dt;p.life-=dt;return p.life>0;
+    p.life-=dt;return p.life>0;
   });
   if(s.phase==='edge') {
     s.age+=dt;
-    s.hover=near(endX,barY,77)&&s.age>.42?s.hover+dt:0;
+    s.hover=atTip()&&s.age>.55?s.hover+dt:0;
     if(s.hover>=tune.dwell)zoom();
     return;
   }
@@ -150,7 +155,7 @@ function update(dt) {
       if(a.elapsed>=tune.brickTime){
         a.elapsed-=tune.brickTime;
         a.count++;
-        burst(494+96*a.count,a.y,GREEN);
+        burst(seam+brick*a.count,a.y);
         tone(155+15*a.count,.09,'triangle',.2);
       }
     }
@@ -181,15 +186,15 @@ canvas.addEventListener('pointerdown',e=>{
   const s=state;
   if(s.phase==='zoom')return;
   if(scene==='title'){
-    if(inside(238,302,804,136)){
+    if(inside(238,302,804,145)){
       if(s.t<tune.loading)s.t=tune.loading;
       else zoom();
     }
     return;
   }
   if(scene==='over'||scene==='pause'){
-    if(inside(495,422,290,70)){
-      if(scene==='over'){const savedSeed=seed;reset();seed=savedSeed;beginRound();}
+    if(near(640,457,59)){
+      if(scene==='over'){const savedSeed=seed;reset();seed=savedSeed;scene='title';state.t=tune.loading;zoom();}
       else scene='play';
     }
     return;
@@ -198,7 +203,7 @@ canvas.addEventListener('pointerdown',e=>{
   if(near(1141,57,29)){setMuted(!muted);return;}
   if(near(1210,57,29)){pause();return;}
   if(s.phase==='edge'){
-    if(near(endX,barY,90))zoom();
+    if(atTip()&&s.age>.38)zoom();
     return;
   }
   if(s.kind===1){pull();return;}
@@ -220,47 +225,9 @@ canvas.addEventListener('pointerup',e=>{
 });
 canvas.addEventListener('pointercancel',()=>{state.drag=null;});
 addEventListener('blur',()=>{if(scene==='play' && state.phase==='work')pause();});
-function cursor() {
-  if(state.phase==='zoom')return 'default';
-  if(scene==='title')return inside(238,302,804,136)?'pointer':'default';
-  if(scene!=='play')return inside(495,422,290,70)?'pointer':'default';
-  if(state.drag)return 'grabbing';
-  if(near(1141,57,29)||near(1210,57,29))return 'pointer';
-  if(state.phase==='edge')return near(endX,barY,90)?'zoom-in':'default';
-  return state.kind===1?'pointer':itemAt()?'grab':'default';
-}
 function render() {
-  canvas.style.cursor=cursor();
-  const s=state, intro=scene==='title';
+  clear(BLACK);
   if(scene==='figures'){figures();return;}
-  ctx.save();
-  if(s.phase==='zoom'){
-    const f=smooth(clamp(s.age/tune.zoom));
-    const {frame,x,y}=transition;
-    const scale=reduced?1:Math.pow(12,f);
-    const cx=reduced?x:x+(640-x)*f,cy=reduced?y:y+(360-y)*f;
-    clear(PAPER);
-    ctx.drawImage(frame,cx-x*scale,cy-y*scale,W*scale,H*scale);
-    const reveal=smooth(clamp((f-.18)/.82));
-    if(reduced)ctx.globalAlpha=reveal;
-    else {
-      ctx.translate(cx,cy);
-      ctx.beginPath();ctx.arc(0,0,760*reveal,0,TAU);ctx.clip();
-      const shrink=.32+.68*reveal;
-      ctx.scale(shrink,shrink);ctx.translate(-640,-360);
-    }
-  }
-  if(intro) loading();
-  else {
-    clear(PAPER);
-    [construction,stadium,factory][s.kind]();
-    hud();
-    for(const p of s.fx)box(p.x,p.y,5,5,p.color,1);
-    if(s.drag){
-      if(s.kind===0) person(mouse.x,mouse.y+44,1.03,'worker',.8);
-      else gear(mouse.x,mouse.y,s.drag.r,0,GOLD);
-    }
-    if(scene==='pause'||scene==='over')overlay();
-  }
-  ctx.restore();
+  if(scene==='pause'||scene==='over'){overlay();return;}
+  drawBar(state);
 }

@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>나머지 10%</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #f7f8f2; user-select:none; touch-action:none; overflow: hidden; }
+  html, body { margin: 0; height: 100%; background: #000; user-select:none; touch-action:none; overflow: hidden; }
   body { font-variant-numeric: tabular-nums; }
   canvas { display: block; margin: 0 auto; }
 </style>
@@ -24,7 +24,6 @@ const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.sp
 const STEP = 1 / 60;            // simulation step in seconds; motion is per second, never per frame
 const W = 1280, H = 720;        // logical size; a pixel look lowers it and sets PIXEL
 const PIXEL = false;            // pixel looks: whole-number scale, no smoothing
-const FONT = '"Malgun Gothic", system-ui, sans-serif';
 const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
 const CHEAP = params.get('render') === 'cheap'; // a headless shot or check: 3D draws cheap; players never see it
 let seed;
@@ -51,10 +50,7 @@ function fit() { // fills the window at any size and pixel ratio
 }
 addEventListener('resize', fit); fit();
 function clear(c) { ctx.fillStyle = c; ctx.fillRect(0, 0, W, H); }
-function text(s, x, y, size, c, align = 'center') {
-  ctx.fillStyle = c; ctx.font = `${size}px ${FONT}`; ctx.textAlign = align;
-  ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);
-}
+
 
 const down = new Set(), hit = new Set();
 // Web Audio starts on a mouse gesture.

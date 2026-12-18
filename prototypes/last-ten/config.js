@@ -6,9 +6,11 @@
 window.CONFIG = {
   seed: 1,
   volume: { value: 0.35, min: 0, max: 1, step: 0.05 },
+  // Relative size of the next scene before the tenfold zoom into the remaining gap.
+  previewScale: { value: 0.2, min: 0.1, max: 1, step: 0.05 },
   // Seconds. First visits allow time for discovery, then repeat rounds speed up.
   loading: { value: 4, min: 1, max: 8, step: 0.25 },
-  zoom: { value: 0.78, min: 0.3, max: 1.2, step: 0.05 },
+  zoom: { value: 1, min: 0.3, max: 1.5, step: 0.05 },
   dwell: { value: 0.42, min: 0.2, max: 1, step: 0.02 },
   siteTime: { value: 18, min: 8, max: 30, step: 1 },
   tugTime: { value: 14, min: 8, max: 30, step: 1 },
