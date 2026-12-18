@@ -1,3 +1,4 @@
+// PROTOTYPE - NOT FOR PRODUCTION
 'use strict';
 
 const runnerStage={
@@ -5,12 +6,13 @@ const runnerStage={
   hint:'좌우로 차선 변경, 스페이스로 점프, 아래 방향키로 숙이기. 터치 시 좌우로 밀거나 탭, 아래로 밀고 유지'
 };
 
+/** Run the course and keep the trailing gauge in step with the runner. */
 function runnerGame(){
   const cfg=window.RUNNER_CONFIG;
   const obstacles=cfg.waves.flatMap((wave,i)=>wave.map(o=>({
     ...o,z:cfg.firstObstacle+i*cfg.waveSpacing,passed:false
   })));
-  const state={dist:0,lane:0,x:0,height:0,vy:0,speed:cfg.initialSpeed,
+  const state={dist:0,fillDist:0,lane:0,x:0,towLane:0,height:0,vy:0,speed:cfg.initialSpeed,
     duck:false,fold:0,immune:0,knock:0,shake:0,obstacles,done:false};
   let swipe=null;
   function jump(){
@@ -27,6 +29,8 @@ function runnerGame(){
     s.shake=Math.max(0,s.shake-dt);
     s.knock=Math.max(0,s.knock-dt);
     s.x=mixAt(s.x,s.lane,Math.min(1,cfg.laneResponse*dt));
+    // The gauge carries its weight through a lane change before catching up.
+    s.towLane=mixAt(s.towLane,s.x,1-Math.exp(-5*dt));
     if(s.vy||s.height){
       s.height+=s.vy*dt-.5*cfg.gravity*dt*dt;
       s.vy-=cfg.gravity*dt;
@@ -50,6 +54,8 @@ function runnerGame(){
       for(const other of obstacles)if(other.z===ob.z)other.passed=true;
       break;
     }
+    // Ease the displayed fill through acceleration and the distance penalty on impact.
+    s.fillDist=mixAt(s.fillDist,s.dist,1-Math.exp(-10*dt));
     fx.fill=.9*s.dist/cfg.courseLength;
     if(s.dist>=cfg.courseLength){s.done=true;finish()}
   }
@@ -76,8 +82,7 @@ function runnerGame(){
   };
 }
 
-// Project world coordinates from a camera above and behind the runner.
-// During the first crossing the same road vertices unfold from the flat bar.
+/** Project the course from behind the runner as the flat bar unfolds into the track. */
 function drawCourse(s,t,previous,cfg){
   const smooth=v=>clamp(v)**2*(3-2*clamp(v));
   const open=previous?1:smooth((t-1)/1.88);
@@ -196,31 +201,106 @@ function drawCourse(s,t,previous,cfg){
     if(!loop)c.globalAlpha*=smooth((t-3.24)/.45);
     const x=lane*spacing;
     c.beginPath();c.ellipse(...project(x,0,0),42,10,0,0,tau);c.fillStyle='#001109';c.fill();
-    const phase=travel*.023,fold=s.fold;
+    const phase=travel*.016,fold=s.fold;
     const point=(dx,y,z)=>project(x+dx,y+s.height,z);
     const ink=s.shake?coral:paper;
     const lean=(s.lane-s.x)*12*(loop?0:1);
-    const hip=point(0,35-17*fold,0),neck=point(lean,55-27*fold,7+12*fold);
+    const airborne=s.height>1;
+    const stepBob=airborne?0:1.8*Math.cos(phase*2)*(1-.65*fold);
+    const tensionBeat=airborne?0:Math.cos(phase*2);
+    const tug=s.knock/cfg.knockbackSeconds;
+    const shoulderZ=19+15*fold-12*tug;
+    const hip=point(0,35-17*fold+stepBob,0),neck=point(lean,54-26*fold+stepBob,shoulderZ);
+    const hands=[-1,1].map(side=>point(lean+side*24,32-14*fold+stepBob*.7,-14-5*fold));
+
+    // Keep the green loading surface inside both road rails as the runner changes lanes.
+    const toward=previous||s;
+    const carry=loop?1-blend:1;
+    const towX=spacing*.56*toward.towLane*carry;
+    const lateralPull=toward.x-toward.towLane;
+    const bank=clamp(.78*toward.towLane+1.48*lateralPull,-1,1)*carry;
+    const lag=clamp((toward.dist-toward.fillDist)*.32,0,24);
+    const fillHalf=roadHalf-3;
+    const frontZ=-58-lag+14*tug;
+    const surfaceY=3;
+    function frontAt(worldX){
+      const side=worldX/fillHalf;
+      // The leading lane surges ahead and the far lane trails, without uncovering either rail.
+      const swell=29*bank*(.74*side+.26*side**3);
+      const ripple=(4+3*Math.abs(bank))*Math.cos(side*3.7-phase*.42);
+      return frontZ+swell+ripple;
+    }
+    function sampleFront(behind=0){
+      return Array.from({length:25},(_,i)=>{
+        const worldX=mixAt(-fillHalf,fillHalf,i/24);
+        return project(worldX,surfaceY,frontAt(worldX)-behind);
+      });
+    }
+    const tailZ=Math.max(near,frontZ-Math.max(16+38*Math.abs(bank),toward.fillDist));
+    const front=sampleFront();
+    face([...front,project(fillHalf,surfaceY,tailZ),project(-fillHalf,surfaceY,tailZ)],green);
+    for(const divider of [-spacing/2,spacing/2]){
+      stroke(project(divider,surfaceY,tailZ),project(divider,surfaceY,frontAt(divider)-6),'#15944c',1.5);
+    }
+    face([...front,...sampleFront(8).reverse()],'rgba(161,255,192,.38)');
+    const flow=((travel/390)%1+1)%1;
+    const rippleDepth=12+flow*Math.min(37,Math.max(0,toward.fillDist-62));
+    c.save();
+    c.globalAlpha*=.3*Math.sin(flow*Math.PI)*clamp((toward.fillDist-65)/60);
+    for(const side of [-1,1]){
+      const points=[.14,.25,.36,.47,.58,.69,.8].map(fraction=>{
+        const worldX=side*fraction*fillHalf;
+        return project(worldX,surfaceY,Math.max(tailZ,frontAt(worldX)-rippleDepth));
+      });
+      c.beginPath();c.moveTo(...points[0]);
+      for(const p of points.slice(1))c.lineTo(...p);
+      c.strokeStyle=mint;c.lineWidth=1.5;c.stroke();
+    }
+    c.restore();
+    c.beginPath();
+    c.moveTo(...front[0]);
+    for(let i=1;i<front.length;i++)c.lineTo(...front[i]);
+    c.strokeStyle=mint;c.lineWidth=2.5;c.stroke();
     c.lineCap='round';
+    for(const [index,side] of [-1,1].entries()){
+      const anchorX=towX+side*47;
+      const anchor=project(anchorX,surfaceY,frontAt(anchorX));
+      const [hx,hy]=hands[index];
+      const slack=6+22*tug-4.5*side*bank-1.15*tensionBeat;
+      c.beginPath();c.moveTo(...anchor);
+      c.quadraticCurveTo((anchor[0]+hx)/2,(anchor[1]+hy)/2+slack,hx,hy);
+      c.strokeStyle='#021a10';c.lineWidth=8;c.stroke();
+      c.strokeStyle=green;c.lineWidth=4.5;c.stroke();
+      c.strokeStyle=mint;c.lineWidth=1.4;c.stroke();
+      circle(...anchor,4,mint);
+    }
     for(const d of [-1,1]){
-      const a=Math.sin(phase)*d;
-      const foot=point(d*10,5+Math.max(0,-a)*15+s.height*.1,a*19);
-      const hand=point(lean+d*21,38-18*fold+a*9,-a*22);
+      const cycle=((phase/tau+(d===1?.5:0))%1+1)%1;
+      const planted=cycle<.58;
+      const swing=clamp((cycle-.58)/.42);
+      const stride=1-.36*fold;
+      // The planted foot pushes straight back; the returning foot lifts through its swing.
+      const footZ=airborne?d*15-5:stride*(planted?mixAt(30,-32,cycle/.58):mixAt(-32,30,smooth(swing)));
+      const lift=airborne?d===1?15:7:stride*17*Math.sin(swing*Math.PI)**2;
+      const foot=point(d*12,4+lift,footZ);
+      const knee=point(d*(13+fold*5),19-8*fold+lift*.6,footZ*.55+12+lift*.25);
+      const hand=hands[(d+1)/2];
       c.strokeStyle=d<0?mint:ink;
       c.lineWidth=13;c.beginPath();c.moveTo(...hip);
-      c.quadraticCurveTo(...point(d*13,20-7*fold,17+a*9),...foot);c.stroke();
+      c.quadraticCurveTo(...knee,...foot);c.stroke();
+      stroke(foot,point(d*12,4+lift,footZ+7),c.strokeStyle,9);
       c.lineWidth=11;c.beginPath();c.moveTo(...neck);
-      c.quadraticCurveTo(...point(lean+d*26,49-24*fold,a*9),...hand);c.stroke();
+      c.quadraticCurveTo(...point(lean+d*30,44-21*fold,2),...hand);c.stroke();
     }
     stroke(hip,neck,ink,26+fold*6);
-    circle(...point(lean,73-36*fold+2*Math.cos(phase*2),9+14*fold),12,ink);
+    circle(...point(lean,72-35*fold+stepBob,shoulderZ+9),12,ink);
     if(s.immune)brackets(...neck,84,135,mint);
     c.restore();
   }
   c.restore();
   if(loop||t>=3){
     c.save();c.globalAlpha*=loop?1:smooth(t-3);
-    const progress=loop?1-blend:s.dist/cfg.courseLength;
+    const progress=loop?1-blend:s.fillDist/cfg.courseLength;
     rect(-215,-262,430,22,11,'black');rect(-215,-262,430,22,11,green,2);
     rect(-211,-258,422*.9*progress,14,7,green);
     line(169,-265,169,-237,mint,2);
