@@ -1,0 +1,16 @@
+L1	pass	evidence/play.png	안전모 쓴 인부와 초록 벽돌 및 진행 막대
+L2	pass	evidence/tug.png	운동회 깃발과 밧줄, play.png의 비계, factory.png의 기어
+L3	pass	evidence/entry.png	바 끝에서 확장되는 측면 작업대
+F1	pass	evidence/loading.png	90% 대기 후 entry.png로 확대
+F2	pass	evidence/play.png	두 명 배치 후 9개 벽돌과 94.5% 진행
+F3	pass	evidence/tug.png	바늘이 중앙에 올 때 클릭 네 번으로 공장 진입
+F4	pass	game.js:107	포인터를 놓으면 반지름과 축을 판정해 차례로 동력 전달. 클릭 배치로 connected.png 확인. 연속 드래그는 코드 검토
+F5	pass	game.js:42	네 번째부터 이전 종류에 1 또는 2를 더해 순환, 속도 상승
+F6	pass	game.js:177	음소거와 정지, 기록 보관, 시간 초과 후 restart.png로 복귀
+S1	pass	game.js:15	문자열로 9를 누적하고 긴 표기는 개수로 축약
+S2	pass	evidence/connected.png	공사장과 운동회에 이어 기계 연결 후 99.99%
+S3	pass	game.js:214	마우스 포인터를 떼서 배치하고 타이밍과 재시작은 클릭
+M1	pass	evidence/entry.png	멈춘 바 안에서 공사장 등장
+M2	pass	evidence/tug.png	벽돌 완성 후 99% 운동회 시작
+C1	pass	evidence/round4.png	세 번째 판 공장 다음 네 번째 판 공사장
+C2	pass	game.js:42	판별 제한 시간을 속도로 나누고 game.js:84에서 속도를 박자에 반영

@@ -1,0 +1,39 @@
+time	2026-12-18 21:49:13
+keep	lines	0	pinned	0
+checklist	L1	unlisted	-	Look: 밝은 배경에 초록색 로딩바, 검은 픽토그램과 노란 안전모. 캐릭터는 팔다리를 그려 동작을 표현한다. *(inferred (strong))*	
+checklist	L2	unlisted	-	References: 공사장 비계와 벽돌, 운동회 만국기와 밧줄, 공장 기계와 기어. *(guessed)*	
+checklist	L3	unlisted	-	View: 2D 사이드뷰, 바 끝을 향해 확대하는 카메라.	
+checklist	F1	unlisted	-	90%에서 멈추는 로딩바와 끝부분 확대	
+checklist	F2	unlisted	-	공사장 인부 배치 및 벽돌 쌓기	
+checklist	F3	unlisted	-	운동회 줄다리기 타이밍 클릭	
+checklist	F4	unlisted	-	공장 기어 드래그와 회전 전달	
+checklist	F5	unlisted	-	세 판 뒤 연속 중복 없는 무작위 순서와 가속	
+checklist	F6	unlisted	-	일시 정지, 음소거, 최고 기록, 실패와 재도전 *(guessed)*	
+checklist	S1	unlisted	-	끝없이 100%에 가까워지는 로딩바 · in the slice	
+checklist	S2	unlisted	-	공사장, 줄다리기, 공장 · in the slice	
+checklist	S3	unlisted	-	마우스 조작 · in the slice	
+checklist	M1	unlisted	-	초록색 바가 천천히 90%에서 멈추면 클릭해 인부들을 발견한다.	
+checklist	M2	unlisted	-	작업 위치에 인부들을 배치해 벽돌로 99%까지 채우고 끝을 확대하면 줄다리기가 시작된다.	
+checklist	C1	unlisted	-	첫 세 판에 각각 다른 조작을 익히고 네 번째부터 직전과 다른 세계가 무작위로 나온다.	
+checklist	C2	unlisted	-	점점 시간이 줄고 줄다리기 박자가 빨라진다.	
+checklist	C3	unlisted	-	*(provisional)*	
+browser	HeadlessChrome/159.0.0.0
+scene	play	0	title
+scene	play	253	play
+digits	log	800 28px Consolas, monospace	tabular	0
+digits	log	bold 25px Consolas, monospace	tabular	0
+digits	log	900 42px Consolas, monospace	tabular	0
+digits	log	800 16px "Malgun Gothic", system-ui, sans-serif	tabular	0
+measure	step-time	play	0.009	0.500	413
+lane	play	stop	6.9	408
+uncaught	play	0
+text	play	canvas	64,48,91,64	31.5	15.28	inside	01
+text	play	canvas	129,41,209,67	37.5	14.31	inside	공사장
+text	play	canvas	583,38,699,67	52.5	14.31	inside	94.5%
+text	play	canvas	1000,49,1067,65	31.5	14.31	inside	16.1s
+text	play	canvas	433,139,848,170	46.5	14.31	inside	인부를 점선 칸으로 옮기세요
+text	play	canvas	98,681,168,696	24.0	7.08	inside	확대 구간
+text	play	canvas	1060,681,1181,696	24.0	7.08	inside	최고 기록  0단계
+screen	play	drawn
+shot	play	prototypes/last-ten/evidence/play.png
+responds	changed	252

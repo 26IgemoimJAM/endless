@@ -1,0 +1,103 @@
+# The one-shot's small check (check-run/1).
+# Written by one-shot-check.sh --record: the results are /prototype's reading of
+# evidence/self-check.tsv; never edited by hand.
+kind: check-run/1
+engine: web
+browser: "HeadlessChrome/159.0.0.0"
+time: "2026-12-18 21:49:13"
+checks:
+  - id: boots
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: shot
+    result: pass
+    evidence:
+      - "evidence/play.png"
+  - id: outlines
+    result: pass
+    evidence:
+      - "evidence/figures.png"
+  - id: brief-words
+    result: pass
+    evidence:
+      - "evidence/brief-words.tsv"
+  - id: emoji
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: nearest-game
+    result: pass
+    evidence:
+      - "evidence/nearest-game.txt"
+brief_checklist:
+  - id: L1
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Look: 밝은 배경에 초록색 로딩바, 검은 픽토그램과 노란 안전모. 캐릭터는 팔다리를 그려 동작을 표현한다. *(inferred (strong))*"
+  - id: L2
+    result: pass
+    evidence: "evidence/tug.png"
+    item: "References: 공사장 비계와 벽돌, 운동회 만국기와 밧줄, 공장 기계와 기어. *(guessed)*"
+  - id: L3
+    result: pass
+    evidence: "evidence/entry.png"
+    item: "View: 2D 사이드뷰, 바 끝을 향해 확대하는 카메라."
+  - id: F1
+    result: pass
+    evidence: "evidence/loading.png"
+    item: "90%에서 멈추는 로딩바와 끝부분 확대"
+  - id: F2
+    result: pass
+    evidence: "evidence/play.png"
+    item: "공사장 인부 배치 및 벽돌 쌓기"
+  - id: F3
+    result: pass
+    evidence: "evidence/tug.png"
+    item: "운동회 줄다리기 타이밍 클릭"
+  - id: F4
+    result: pass
+    evidence: "game.js:107"
+    item: "공장 기어 드래그와 회전 전달"
+  - id: F5
+    result: pass
+    evidence: "game.js:42"
+    item: "세 판 뒤 연속 중복 없는 무작위 순서와 가속"
+  - id: F6
+    result: pass
+    evidence: "game.js:177"
+    item: "일시 정지, 음소거, 최고 기록, 실패와 재도전 *(guessed)*"
+  - id: S1
+    result: pass
+    evidence: "game.js:15"
+    item: "끝없이 100%에 가까워지는 로딩바 · in the slice"
+  - id: S2
+    result: pass
+    evidence: "evidence/connected.png"
+    item: "공사장, 줄다리기, 공장 · in the slice"
+  - id: S3
+    result: pass
+    evidence: "game.js:214"
+    item: "마우스 조작 · in the slice"
+  - id: M1
+    result: pass
+    evidence: "evidence/entry.png"
+    item: "초록색 바가 천천히 90%에서 멈추면 클릭해 인부들을 발견한다."
+  - id: M2
+    result: pass
+    evidence: "evidence/tug.png"
+    item: "작업 위치에 인부들을 배치해 벽돌로 99%까지 채우고 끝을 확대하면 줄다리기가 시작된다."
+  - id: C1
+    result: pass
+    evidence: "evidence/round4.png"
+    item: "첫 세 판에 각각 다른 조작을 익히고 네 번째부터 직전과 다른 세계가 무작위로 나온다."
+  - id: C2
+    result: pass
+    evidence: "game.js:42"
+    item: "*(provisional)* 점점 시간이 줄고 줄다리기 박자가 빨라진다."
+measures:
+  - id: step-time
+    value: 0.500
+    unit: ms
+    by: browser
+    detail: "mean 0.009 ms, slowest 0.500 ms, 413 steps"
