@@ -3,7 +3,7 @@
 window.PLUMBING_CONFIG = Object.freeze({
   cols: 5, rows: 3, cell: 104,
   entryRow: 1, exitRow: 1,
-  walkSpeed: 235, walkMargin: 18, walkMinY: 36, valveFootOffset: 34,
+  walkSpeed: 352.5, walkMargin: 18, walkMinY: 36, valveFootOffset: 34,
   interactionRadius: 46,
   turnSeconds: 0.30,
   tileFillSeconds: 0.20,
