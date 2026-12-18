@@ -1,0 +1,559 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.UI;
+
+namespace Endless.Game
+{
+    /// <summary>
+    /// "나머지 10%": the endless loading-bar game, ported from the web prototype
+    /// (endless-webprototype2/game.js) into a 3D neon space. One loading bar zooms into its
+    /// remaining interval, and three mini-games (rope, blocks, lights) take turns while the
+    /// tempo rises. Drawing goes through <see cref="NeonCanvas"/>, so the layout code keeps the
+    /// prototype's canvas units (1000 x 620 design, origin at the centre, y down).
+    /// </summary>
+    public partial class EndlessGame : MonoBehaviour
+    {
+        [SerializeField] Material neonMaterial;
+        [Tooltip("Start the game by itself (for testing the game scene without the intro).")]
+        [SerializeField] bool playOnStart;
+        [Header("View")]
+        [SerializeField] float fieldOfView = 30f;
+        [Tooltip("Camera pitch / yaw around the play plane (degrees) so the bar's depth reads.")]
+        [SerializeField] float cameraTilt = 9f, cameraTurn = -12f;
+
+        // Palette (sRGB hex from the prototype, converted to linear for the unlit shader).
+        static readonly Color Green = Hex(0x40ff70), Mint = Hex(0xa1ffc0), Dark = Hex(0x062815),
+            Side = Hex(0x00873a), TimerBack = Hex(0x09371d), Black = new Color(0f, 0f, 0f, 1f);
+        static readonly Color AlignGlow = new Color(Hex(0x7eff9c).r, Hex(0x7eff9c).g, Hex(0x7eff9c).b, .035f); // 8 % in sRGB blending reads ~3.5 % in linear
+        static Color Hex(int rgb) => new Color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f).linear;
+        static Color Glow(Color c, float k) => new Color(c.r * k, c.g * k, c.b * k, c.a);
+        static float Clamp(float x, float a = 0f, float b = 1f) => Mathf.Clamp(x, a, b);
+        const float Tau = 2f * Mathf.PI;
+
+        // Runtime objects.
+        Camera cam;
+        Volume volume;
+        ChromaticAberration chroma;
+        LensDistortion lens;
+        Image flashImage, crtLine;
+        Canvas flashCanvas;
+        MeshRenderer neonRenderer;
+        NeonCanvas cv;
+        Synth synth;
+        readonly Tweens tw = new Tweens();
+        public Synth Synth => synth;
+        public bool IsRunning => cam != null && cam.enabled;
+
+        /// <summary>
+        /// Set by the intro. When present, losing powers the screen off like a CRT and then calls
+        /// this (the view is black at that point) instead of showing the retry icon.
+        /// </summary>
+        public System.Action GameOver;
+        bool RebootOnFail => GameOver != null;
+        float crtX = 1f, crtY = 1f;
+
+        // Screen metrics (pixels per canvas unit).
+        float w, h, scale, unit;
+
+        // Game state (names follow game.js).
+        class Fx { public float fill, depth, open, vertical, detail, separation, dive, loss, impact; }
+        Fx fx = new Fx();
+        string mode = "idle";
+        int stage, round, beat, destination = 1;
+        float bpm = 96f, rate = 1f, time, nextBeat, elapsed, limit;
+        readonly float[] kicks = new float[7];
+        readonly object[] kickTags = { new object(), new object(), new object(), new object(), new object(), new object(), new object() };
+        readonly object fallTag = new object(), popTag = new object();
+
+        void State(string name) => mode = name;
+
+        // ------------------------------------------------------------------ setup
+
+        void Awake()
+        {
+            synth = gameObject.AddComponent<Synth>();
+            cv = new NeonCanvas();
+
+            var draw = new GameObject("Neon Mesh", typeof(MeshFilter), typeof(MeshRenderer));
+            draw.transform.SetParent(transform, false);
+            draw.GetComponent<MeshFilter>().sharedMesh = cv.Mesh;
+            var mr = neonRenderer = draw.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = neonMaterial;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            transform.localScale = Vector3.one * .01f; // 1 canvas unit = 1 cm
+
+            BuildCamera();
+            BuildVolume();
+            BuildFlash();
+            SetActiveView(false);
+        }
+
+        void Start()
+        {
+            if (playOnStart)
+            {
+                SetActiveView(true);
+                Restart();
+            }
+        }
+
+        void BuildCamera()
+        {
+            var go = new GameObject("Game Camera");
+            cam = go.AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Color.black;
+            cam.fieldOfView = fieldOfView;
+            cam.nearClipPlane = 1f;
+            cam.farClipPlane = 60f;
+            cam.depth = 10f;
+            cam.allowHDR = true;
+            var data = go.AddComponent<UniversalAdditionalCameraData>();
+            data.renderPostProcessing = true;
+            data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+        }
+
+        void BuildVolume()
+        {
+            var go = new GameObject("Game Volume");
+            go.transform.SetParent(transform, false);
+            volume = go.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = 10f;
+            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            var bloom = profile.Add<Bloom>(true);
+            bloom.intensity.Override(.85f);
+            bloom.threshold.Override(.85f);
+            bloom.scatter.Override(.55f);
+            profile.Add<Tonemapping>(true).mode.Override(TonemappingMode.None);
+            var vignette = profile.Add<Vignette>(true);
+            vignette.intensity.Override(.32f);
+            vignette.smoothness.Override(.5f);
+            chroma = profile.Add<ChromaticAberration>(true);
+            chroma.intensity.Override(.08f);
+            lens = profile.Add<LensDistortion>(true);
+            lens.intensity.Override(0f);
+            var grain = profile.Add<FilmGrain>(true);
+            grain.intensity.Override(.12f);
+            volume.sharedProfile = profile;
+        }
+
+        void BuildFlash()
+        {
+            var go = new GameObject("Game Flash", typeof(RectTransform), typeof(Canvas));
+            go.transform.SetParent(transform, false);
+            var canvas = flashCanvas = go.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 50;
+            var img = new GameObject("Flash", typeof(RectTransform), typeof(Image));
+            img.transform.SetParent(go.transform, false);
+            var rt = (RectTransform)img.transform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+            flashImage = img.GetComponent<Image>();
+            flashImage.raycastTarget = false;
+            flashImage.color = new Color(.85f, 1f, .9f, 0f);
+
+            // The bright scan line a CRT leaves as it switches off.
+            var line = new GameObject("CRT Line", typeof(RectTransform), typeof(Image));
+            line.transform.SetParent(go.transform, false);
+            crtLine = line.GetComponent<Image>();
+            crtLine.raycastTarget = false;
+            crtLine.color = new Color(.9f, 1f, .92f, 1f);
+            crtLine.enabled = false;
+        }
+
+        void SetActiveView(bool on)
+        {
+            cam.enabled = on;
+            volume.enabled = on;
+            flashCanvas.enabled = on;
+            neonRenderer.enabled = on;
+        }
+
+        // ------------------------------------------------------------------ loop
+
+        void Update()
+        {
+            if (!IsRunning || cv == null) return; // cv is lost if scripts reload during play
+            float dt = Mathf.Min(Time.deltaTime, 1f / 20f);
+            time += dt;
+            Measure();
+            HandleInput();
+            tw.Tick(dt);
+            Step(dt);
+            UpdateCamera(dt);
+            cv.Begin();
+            Draw(dt);
+            cv.End();
+            neonRenderer.transform.localScale = new Vector3(Mathf.Max(crtX, .0001f), Mathf.Max(crtY, .0001f), 1f);
+            UpdateCrtLine();
+        }
+
+        void UpdateCrtLine()
+        {
+            bool on = mode == "off" && crtY < .999f && crtX > .001f;
+            crtLine.enabled = on;
+            if (!on) return;
+            float a = Mathf.Clamp01((1f - crtY) * 1.6f) * Mathf.Clamp01(crtX * 5f);
+            crtLine.color = new Color(.9f, 1f, .92f, a);
+            crtLine.rectTransform.sizeDelta = new Vector2(Mathf.Max(8f, w * crtX), Mathf.Max(3f, h * .5f * crtY));
+        }
+
+        /// <summary>Hides the game view (after <see cref="GameOver"/>, once the intro has taken over).</summary>
+        public void Hide()
+        {
+            tw.KillAll();
+            synth.StopAll();
+            State("idle");
+            SetActiveView(false);
+        }
+
+        void Measure()
+        {
+            w = Screen.width;
+            h = Screen.height;
+            scale = Mathf.Min(w / 1000f, h / 620f);
+            unit = Mathf.Min(w / 1000f, h / 680f);
+        }
+
+        float shake, cameraBlend = 1f;
+
+        void UpdateCamera(float dt)
+        {
+            // Distance at which one canvas unit (1 cm) spans `scale` pixels on the play plane.
+            float d = h * .01f / (2f * Mathf.Tan(fieldOfView * .5f * Mathf.Deg2Rad) * scale);
+            // A slow drift on the beat keeps the 3D bar alive; it also tilts with the dive.
+            float sway = Mathf.Sin(time * .7f) * 1.2f;
+            var rot = Quaternion.Euler(cameraTilt * cameraBlend + sway * .4f * cameraBlend,
+                (cameraTurn + sway) * cameraBlend, 0f);
+            var pos = transform.position + rot * new Vector3(0f, 0f, -d * (1f - .06f * Mathf.Sin(Mathf.PI * fx.dive)));
+            if (shake > 0f)
+                pos += (Vector3)(Random.insideUnitCircle * shake * .06f);
+            cam.fieldOfView = fieldOfView;
+            cam.transform.SetPositionAndRotation(pos, rot);
+        }
+
+        // ------------------------------------------------------------------ input
+
+        struct Drag { public float x, y, pull, stretch, offset; }
+        Drag? drag;
+        int hover = -1;
+        Vector2 lastPointer;
+
+        Vector2 Pointer()
+        {
+            var ray = cam.ScreenPointToRay(Input.mousePosition);
+            var plane = new Plane(-transform.forward, transform.position);
+            if (!plane.Raycast(ray, out float enter)) return lastPointer;
+            var local = transform.InverseTransformPoint(ray.GetPoint(enter));
+            return new Vector2(local.x, -local.y);
+        }
+
+        void HandleInput()
+        {
+            if (Input.GetKeyDown(KeyCode.M))
+            {
+                synth.Muted = !synth.Muted;
+                synth.Note(660f);
+            }
+            if (mode == "burst" || mode == "idle") return;
+#if UNITY_EDITOR
+            if (DebugIgnoreMouse) return;
+#endif
+
+            var p = Pointer();
+            if (Input.GetMouseButtonDown(0)) PointerDown(p);
+            if (p != lastPointer || drag != null) Move(p);
+            if (Input.GetMouseButtonUp(0))
+            {
+                Move(p);
+                Release();
+            }
+            lastPointer = p;
+
+            if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return))
+            {
+                if (mode == "ready") Enter();
+                else if (mode == "drop") Drop();
+                else if (mode == "over") Retry();
+            }
+        }
+
+        void PointerDown(Vector2 p)
+        {
+            if (mode == "over") { Retry(); return; }
+            if (mode == "ready") Enter();
+            else if (mode == "pull")
+            {
+                if (!NearCord(p.x, p.y)) return;
+                tw.Kill(cord);
+                drag = new Drag { x = p.x, y = p.y, pull = pull, stretch = cord.stretch, offset = cord.y };
+                synth.Note(270f);
+            }
+            else if (mode == "drop") Drop();
+            else if (mode == "lights")
+            {
+                int i = LampIndex(p.x);
+                if (i == -1) return;
+                Toggle(i);
+                Burst(i * 102 - 342, -103, 13);
+                synth.Note(330f * Mathf.Pow(2f, i / 7f), .3f, .09f);
+                for (int j = Mathf.Max(0, i - 1); j <= Mathf.Min(6, i + 1); j++)
+                {
+                    int k = j;
+                    tw.Kill(kickTags[k]);
+                    tw.Run(kickTags[k], .48f / rate, Ease.Power2Out, v => kicks[k] = 1f - v,
+                        delay: Mathf.Abs(k - i) * .08f / rate);
+                }
+                if (bulbs.TrueForAll(b => b)) Finish();
+            }
+        }
+
+        void Move(Vector2 p)
+        {
+            hover = LampIndex(p.x);
+            if (mode != "pull" || drag == null) return;
+            var d = drag.Value;
+            float before = pull;
+            float dx = p.x - d.x;
+            float free = TakeUp * (1f - d.stretch);
+            cord.stretch = Clamp(d.stretch + dx / TakeUp);
+            cord.y = Clamp(p.y - d.y + d.offset, -23f, 23f);
+            // Only the displacement after the slack is gone can move the fill.
+            pull = Clamp(d.pull + Mathf.Max(0f, dx - free) / 790f, d.pull, .9f);
+            fx.fill = pull;
+            if (Mathf.FloorToInt(before * 24f) != Mathf.FloorToInt(pull * 24f)) synth.Note(140f + pull * 500f, .08f);
+            if (pull >= .9f) Finish();
+        }
+
+        void Release()
+        {
+            if (drag == null) return;
+            drag = null;
+            tw.To(cord, () => cord.stretch, v => cord.stretch = v, 0f, .46f, Ease.ElasticOut(1f, .5f));
+            tw.To(cord, () => cord.y, v => cord.y = v, 0f, .46f, Ease.ElasticOut(1f, .5f));
+        }
+
+        void OnApplicationFocus(bool focus)
+        {
+#if !UNITY_EDITOR
+            // Like the prototype's visibilitychange: pause while the window is hidden.
+            Time.timeScale = focus ? 1f : 0f;
+            AudioListener.pause = !focus;
+#endif
+        }
+
+        // ------------------------------------------------------------------ flow
+
+        void Restart()
+        {
+            tw.KillAll();
+            fx = new Fx();
+            for (int i = 0; i < kicks.Length; i++) kicks[i] = 0f;
+            stage = round = beat = 0;
+            nextBeat = elapsed = limit = time = 0f;
+            bpm = 96f;
+            rate = 1f;
+            drag = null;
+            hover = -1;
+            sparks.Clear();
+            shards.Clear();
+            destination = 1;
+            match = popZ = shake = 0f;
+            extrude = cameraBlend = crtX = crtY = 1f;
+            flashImage.color = new Color(1f, 1f, 1f, 0f);
+            chroma.intensity.value = .08f;
+            lens.intensity.value = 0f;
+            State("load");
+            tw.To(fx, () => fx.fill, v => fx.fill = v, .9f, 2.4f, Ease.Power1InOut, done: () => State("ready"));
+        }
+
+        void Enter()
+        {
+            State("enter");
+            synth.Note(85f, .75f, .18f, 644f);
+            var tl = new Sequence(tw, fx);
+            tl.To(() => fx.depth, v => fx.depth = v, 1f, .5f, Ease.Power2Out);
+            DiveInto(1, tl);
+        }
+
+        // Only the visible interval changes. The right cap always marks the same endpoint.
+        void DiveInto(int n, Sequence tl)
+        {
+            destination = n;
+            tl.Call(() => synth.Note(120f, .95f / rate, .11f, 1240f));
+            tl.To(() => fx.dive, v => fx.dive = v, 1f, 1.42f / rate, Ease.Power2InOut);
+            tl.Call(() =>
+            {
+                fx.vertical = n == 2 ? 1f : 0f;
+                fx.open = 1f;
+                fx.depth = 0f;
+                fx.dive = 0f;
+                fx.fill = n == 1 ? .16f : 0f;
+                Begin(n);
+            });
+        }
+
+        static int NextStage(int current, int count)
+        {
+            if (count < 3) return count + 1;
+            return 1 + (current + (Random.value < .5f ? 0 : 1)) % 3;
+        }
+
+        void Begin(int n)
+        {
+            stage = n;
+            State("opening");
+            elapsed = 0f;
+            bpm = 96f + 20f * Mathf.Log(round + 1, 2f);
+            rate = bpm / 96f;
+            limit = new[] { 0f, 6f, 0f, 17f }[n] / Mathf.Sqrt(rate);
+            drag = null;
+            pull = .16f;
+            placed = 0;
+            phase = 0f;
+            fall = 0f;
+            block = -2f;
+            aligned = false;
+            for (int i = 0; i < 7; i++) bulbs[i] = true;
+            // Construct every puzzle by applying reversible moves to the solved row.
+            var switches = new List<int>();
+            if (round < 3) switches.AddRange(new[] { 0, 2, 3, 6 });
+            else for (int i = 0; i < 7; i++) if (Random.value < .55f) switches.Add(i);
+            if (switches.Count < 3) { switches.Clear(); switches.AddRange(new[] { 1, 3, 5 }); }
+            foreach (var s in switches) Toggle(s);
+            fx.separation = 0f;
+            tw.Kill(cord);
+            cord.stretch = 0f;
+            cord.y = 0f;
+            tw.To(fx, () => fx.detail, v => fx.detail = v, 1f, .52f / rate, Ease.Power2Out,
+                done: () => State(new[] { "", "pull", "drop", "lights" }[n]));
+        }
+
+        void Finish()
+        {
+            State("change");
+            drag = null;
+            int next = NextStage(stage, ++round);
+            float[] chord = { 440f, 660f, 880f, 1320f };
+            for (int i = 0; i < chord.Length; i++) synth.Note(chord[i], .36f, .06f, chord[i], i * .08f / rate);
+            var tl = new Sequence(tw, fx);
+            if (stage == 1)
+            {
+                Burst(Edge(), 0f, 22);
+                synth.Note(1850f, .11f, .17f, 66f, 0f, Wave.Triangle);
+                synth.Note(175f, .19f, .14f, 38f);
+                // Separate the cord at its root. Keep the entire flight in view before zooming.
+                float flight = Mathf.Max(.67f, .88f / rate);
+                tl.To(() => fx.separation, v => fx.separation = v, 1f, flight, Ease.None)
+                  .To(() => fx.fill, v => fx.fill = v, .85f, .09f, Ease.Power3Out, 0f)
+                  .To(() => fx.fill, v => fx.fill = v, .9f, .46f, Ease.ElasticOut(1f, .5f), .09f)
+                  .To(() => fx.detail, v => fx.detail = v, 0f, .22f, Ease.Power2In, flight - .15f);
+            }
+            else
+            {
+                tl.To(() => fx.detail, v => fx.detail = v, 0f, .42f / rate, Ease.Power2InOut, .38f / rate,
+                    begin: () => fx.fill = .9f);
+            }
+            DiveInto(next, tl);
+        }
+
+        void Fail()
+        {
+            State("lost");
+            drag = null;
+            synth.Note(247f, .64f, .13f, 42f, 0f, Wave.Triangle);
+            shake = .5f;
+            tw.To(popTag, () => shake, v => shake = v, 0f, .4f, Ease.Power2Out);
+            tw.To(fx, () => fx.loss, v => fx.loss = v, 1f, .48f, Ease.Power2Out,
+                done: () => { if (RebootOnFail) tw.Call(popTag, .55f, PowerOff); else State("over"); });
+        }
+
+        // Old-monitor switch-off: the picture collapses into a bright line, then a dot, then black.
+        void PowerOff()
+        {
+            State("off");
+            synth.Note(1400f, .22f, .05f, 90f, 0f, Wave.Triangle);
+            synth.Note(55f, .35f, .12f, 30f);
+            tw.Kill(fx);
+            tw.To(popTag, () => cameraBlend, v => cameraBlend = v, 0f, .14f, Ease.Power2Out);
+            tw.FromTo(popTag, v => flashImage.color = new Color(.85f, 1f, .9f, v), 0f, .18f, .1f, Ease.Power2In);
+            tw.FromTo(popTag, v => crtY = v, 1f, .006f, .16f, Ease.Power3Out);
+            tw.FromTo(popTag, v => flashImage.color = new Color(.85f, 1f, .9f, v), .18f, 0f, .2f, Ease.Power2Out, .1f);
+            tw.FromTo(popTag, v => crtX = v, 1f, 0f, .24f, Ease.Power2In, .2f);
+            tw.Call(popTag, .75f, () => GameOver?.Invoke());
+        }
+
+        void Retry()
+        {
+            State("retry");
+            const float t = .45f;
+            tw.To(fx, () => fx.loss, v => fx.loss = v, 0f, t, Ease.Power2InOut);
+            tw.To(fx, () => fx.detail, v => fx.detail = v, 0f, t, Ease.Power2InOut);
+            tw.To(fx, () => fx.fill, v => fx.fill = v, 0f, t, Ease.Power2InOut);
+            tw.To(fx, () => fx.open, v => fx.open = v, 0f, t, Ease.Power2InOut);
+            tw.To(fx, () => fx.vertical, v => fx.vertical = v, 0f, t, Ease.Power2InOut, done: Restart);
+        }
+
+#if UNITY_EDITOR
+        // Editor-only hooks for scripted play-testing (pointer coordinates are canvas units).
+        [System.NonSerialized] public bool DebugIgnoreMouse, DebugNoTimeLimit, DebugAutoDrop;
+        public string DebugMode => mode;
+
+        public void DebugStage(int n)
+        {
+            tw.KillAll();
+            fx = new Fx { open = 1f, vertical = n == 2 ? 1f : 0f, fill = n == 1 ? .16f : 0f };
+            destination = n;
+            Begin(n);
+        }
+
+        public void DebugPointer(string kind, Vector2 p)
+        {
+            if (kind == "down") PointerDown(p);
+            else if (kind == "move") Move(p);
+            else { Move(p); Release(); }
+        }
+#endif
+
+        void Music()
+        {
+            if (time < nextBeat) return;
+            nextBeat = time + 30f / bpm;
+            if (beat % 2 == 0) synth.Note(154f, .23f, .1f, 43f);
+            float[] arp = { 220f, 330f, 440f, 330f, 261.63f, 392f, 523.25f, 392f };
+            float f = arp[beat++ % 8];
+            synth.Note(f, .21f, .035f, f, 0f, Wave.Triangle);
+        }
+
+        void Step(float dt)
+        {
+            if (stage > 0 && mode != "lost" && mode != "over" && mode != "retry" && mode != "off" && mode != "idle") Music();
+            if (mode == "pull" || mode == "lights" || mode == "drop" || mode == "fall")
+            {
+                elapsed += dt;
+#if UNITY_EDITOR
+                if (DebugNoTimeLimit) elapsed = 0f;
+#endif
+                if (limit > 0f && elapsed >= limit) { Fail(); return; }
+            }
+            if (mode == "drop")
+            {
+                phase += dt * rate * .84f * (2.3f + .09f * placed);
+                float target = pieces[placed].x;
+                float pos = 1f - 3f * Mathf.Cos(phase);
+                aligned = Mathf.Abs(pos - target) < .84f;
+                block = aligned ? target : pos;
+#if UNITY_EDITOR
+                if (DebugAutoDrop && aligned) Drop();
+#endif
+            }
+            UpdateShards(dt);
+        }
+    }
+}

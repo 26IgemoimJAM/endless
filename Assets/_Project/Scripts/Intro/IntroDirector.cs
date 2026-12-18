@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
-using UnityEngine.SceneManagement;
+using Endless.Game;
 
 namespace Endless.Intro
 {
@@ -11,11 +11,15 @@ namespace Endless.Intro
     /// 1. Fade in on a room with a desk, monitor and keyboard.
     /// 2. The monitor's green loading bar fills while the camera slowly pushes in, then stalls at ~90%.
     /// 3. On click the camera zooms into the monitor until its screen fills the view,
-    ///    then a full-screen copy of the screen UI takes over and the game can start.
+    ///    then a full-screen copy of the screen UI takes over.
+    /// 4. A second click charges the bar to 99 % while it shakes harder and harder, until it
+    ///    bursts and the 3D bar of <see cref="EndlessGame"/> leaps out to start the game.
+    /// 5. On a game over the screen switches off, the monitor shows a reboot screen while the
+    ///    camera pulls back into the room, and the loading starts again from 0 %.
     /// </summary>
     public class IntroDirector : MonoBehaviour
     {
-        enum Phase { FadeIn, Loading, Waiting, Zooming, Handoff, Done }
+        enum Phase { FadeIn, Loading, Waiting, Zooming, Handoff, FullScreen, Charging, Peak, Done, Reboot }
 
         [Header("References")]
         [SerializeField] Camera cam;
@@ -25,7 +29,10 @@ namespace Endless.Intro
         [SerializeField] LoadingScreenView overlayView;
         [SerializeField] CanvasGroup overlayGroup;
         [SerializeField] CanvasGroup fadeGroup;
+        [Tooltip("Colour grade, bloom etc. Faded out during the zoom so the overlay UI matches.")]
         [SerializeField] Volume postVolume;
+        [Tooltip("Depth of field only. Stays on through the zoom so the background blur never pops.")]
+        [SerializeField] Volume dofVolume;
 
         [Header("Timing")]
         [SerializeField] float fadeInDuration = 2.5f;
@@ -47,10 +54,23 @@ namespace Endless.Intro
         [Tooltip("Screen overfill at the end of the zoom (<1 = screen slightly larger than the view).")]
         [SerializeField] float fillFactor = 0.97f;
 
-        [Header("After intro")]
-        [Tooltip("Scene loaded after the intro if it is in Build Settings. Leave empty to stay.")]
-        [SerializeField] string nextSceneName = "";
+        [Header("Burst into the game")]
+        [SerializeField] EndlessGame game;
+        [SerializeField] float chargeDuration = 2.2f;
+        [SerializeField, Range(0f, 1f)] float burstProgress = 0.99f;
+        [SerializeField] float peakHold = 0.22f;
+        [Tooltip("Shake amplitude of the bar at full charge, in screen-frame pixels.")]
+        [SerializeField] float shakePixels = 16f;
         public UnityEvent onIntroFinished;
+
+        [Header("Reboot after a game over")]
+        [SerializeField] float rebootDuration = 5f;
+        [Tooltip("Time the reboot screen stays full-screen before the camera pulls back.")]
+        [SerializeField] float rebootHold = 1.1f;
+        [SerializeField] float pullBackDuration = 2.6f;
+
+        Vector2 barRestPos;
+        int lastPercent;
 
         Phase phase;
         float phaseTime;
@@ -70,8 +90,10 @@ namespace Endless.Intro
             if (cam == null) cam = Camera.main;
             startPos = cam.transform.position;
             startRot = cam.transform.rotation;
-            if (postVolume != null && postVolume.profile != null)
-                postVolume.profile.TryGet(out dof);
+            var dofSource = dofVolume != null ? dofVolume : postVolume;
+            if (dofSource != null && dofSource.profile != null)
+                dofSource.profile.TryGet(out dof);
+            if (game != null) game.GameOver = OnGameOver;
 
             overlayGroup.alpha = 0f;
             overlayGroup.gameObject.SetActive(false);
@@ -145,13 +167,127 @@ namespace Endless.Intro
                     if (phaseTime >= overlayFadeDuration)
                     {
                         overlayGroup.alpha = 1f;
-                        Enter(Phase.Done);
-                        onIntroFinished?.Invoke();
-                        if (!string.IsNullOrEmpty(nextSceneName) && Application.CanStreamedLevelBeLoaded(nextSceneName))
-                            SceneManager.LoadScene(nextSceneName);
+                        Enter(Phase.FullScreen);
                     }
                     break;
+
+                case Phase.FullScreen:
+                    SetProgress(stallProgress);
+                    if (ClickPressed())
+                    {
+                        var bar = overlayView.Bar;
+                        barRestPos = bar.anchoredPosition;
+                        lastPercent = Mathf.FloorToInt(stallProgress * 100f);
+                        if (game != null) game.Synth.Note(70f, chargeDuration + .3f, .08f, 420f);
+                        Enter(Phase.Charging);
+                    }
+                    break;
+
+                case Phase.Charging:
+                {
+                    float n = Mathf.Clamp01(phaseTime / chargeDuration);
+                    // Fast at first, crawling into 99 %.
+                    float k = 1f - Mathf.Pow(1f - n, 1.7f);
+                    SetProgress(Mathf.Lerp(stallProgress, burstProgress, k), false);
+                    int pct = Mathf.FloorToInt(progress * 100f + .001f);
+                    if (pct != lastPercent && game != null)
+                        game.Synth.Note(260f + (pct - 90) * 70f, .07f, .07f, 200f + (pct - 90) * 90f, 0f, Wave.Triangle);
+                    lastPercent = pct;
+                    ShakeBar(.08f + Mathf.Pow(n, 2.2f));
+                    if (n >= 1f) Enter(Phase.Peak);
+                    break;
+                }
+
+                case Phase.Peak:
+                    // A held breath at 99 % before it gives.
+                    ShakeBar(1.25f);
+                    if (phaseTime >= peakHold) Burst();
+                    break;
+
+                case Phase.Reboot:
+                {
+                    SetReboot(phaseTime / rebootDuration);
+                    // The full-screen copy gives way to the real monitor, then the camera backs off.
+                    float fade = Mathf.Clamp01((phaseTime - rebootHold) / overlayFadeDuration);
+                    overlayGroup.alpha = 1f - fade;
+                    if (fade >= 1f && overlayGroup.gameObject.activeSelf) overlayGroup.gameObject.SetActive(false);
+                    float n = Mathf.Clamp01((phaseTime - rebootHold) / pullBackDuration);
+                    float e = Smooth(n);
+                    e = e * e * (3f - 2f * e);   // a softer start and landing than the zoom
+                    pushIn = Mathf.Lerp(1f, RestPushIn, e);
+                    sway = e;
+                    if (postVolume != null) postVolume.weight = e;
+                    if (phaseTime >= Mathf.Max(rebootDuration, rebootHold + pullBackDuration))
+                    {
+                        screenView.ShowReboot(false);
+                        overlayView.ShowReboot(false);
+                        if (game != null) game.Synth.Note(660f, .16f, .05f, 660f, 0f, Wave.Triangle);
+                        totalTime = fadeInDuration;   // the slow push-in continues from RestPushIn
+                        Enter(Phase.Loading);
+                        SetProgress(0f);
+                    }
+                    break;
+                }
             }
+        }
+
+        float RestPushIn => Smooth(fadeInDuration / (fadeInDuration + loadDuration)) * slowPushIn;
+
+        /// <summary>Called by the game once its screen has switched off (the view is black).</summary>
+        void OnGameOver()
+        {
+            cam.enabled = true;
+            if (postVolume != null) { postVolume.gameObject.SetActive(true); postVolume.weight = 0f; }
+            if (dofVolume != null) dofVolume.gameObject.SetActive(true);
+            pushIn = 1f;
+            sway = 0f;
+            screenView.ShowReboot(true);
+            overlayView.ShowReboot(true);
+            overlayGroup.gameObject.SetActive(true);
+            overlayGroup.alpha = 1f;
+            if (game != null)
+            {
+                game.Hide();
+                // A POST beep, like an old PC coming back.
+                game.Synth.Note(988f, .22f, .06f, 988f, .35f);
+                game.Synth.Note(60f, rebootDuration, .045f, 75f, .2f);
+            }
+            Enter(Phase.Reboot);
+        }
+
+        void SetReboot(float value)
+        {
+            screenView.SetReboot(value);
+            overlayView.SetReboot(value);
+        }
+
+        void ShakeBar(float amount)
+        {
+            var bar = overlayView.Bar;
+            float px = shakePixels * amount;
+            bar.anchoredPosition = barRestPos + Random.insideUnitCircle * px;
+            bar.localRotation = Quaternion.Euler(0f, 0f, Random.Range(-1f, 1f) * px * .09f);
+            bar.localScale = Vector3.one * (1f + .025f * amount * Mathf.Sin(Time.time * 55f));
+        }
+
+        void Burst()
+        {
+            var bar = overlayView.Bar;
+            bar.anchoredPosition = barRestPos;
+            bar.localRotation = Quaternion.identity;
+            bar.localScale = Vector3.one;
+            // Screen-space overlay canvas: world corners are screen pixels.
+            var corners = new Vector3[4];
+            bar.GetWorldCorners(corners);
+            var rect = Rect.MinMaxRect(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
+
+            overlayGroup.gameObject.SetActive(false);
+            cam.enabled = false;
+            if (postVolume != null) postVolume.gameObject.SetActive(false);
+            if (dofVolume != null) dofVolume.gameObject.SetActive(false);
+            Enter(Phase.Done);
+            if (game != null) game.BeginFromIntro(rect, progress);
+            onIntroFinished?.Invoke();
         }
 
         void LateUpdate()
@@ -187,10 +323,11 @@ namespace Endless.Intro
             rot = Quaternion.LookRotation(forward, screen.up);
         }
 
-        void SetProgress(float value)
+        void SetProgress(float value) => SetProgress(value, phase >= Phase.Waiting);
+
+        void SetProgress(float value, bool waiting)
         {
             progress = value;
-            bool waiting = phase >= Phase.Waiting;
             if (screenView != null) screenView.SetProgress(progress, waiting);
             if (overlayView != null) overlayView.SetProgress(progress, waiting);
         }

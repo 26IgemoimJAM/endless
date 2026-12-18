@@ -41,21 +41,168 @@ namespace Endless.EditorTools
         {
             EnsureFolders();
             ConfigureTextures();
+            ConfigureModels();
+            ClearGeneratedBoxes();
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             SetupLighting();
             BuildRoom();
             BuildDesk(out var screenCanvas, out var screenView);
+            MarkStatic(GameObject.Find("Room").transform, 1f);
+            MarkStatic(GameObject.Find("Desk Setup").transform, DeskLightmapScale);
+            BuildProbes();
 
             // Seated-ish eye height, ~1.5 m back and a touch to the right of the monitor.
             var cam = BuildCamera(new Vector3(-0.85f, 1.27f, 1.08f), screenCanvas.position);
-            var volume = BuildPostProcessing(cam, Vector3.Distance(cam.transform.position, screenCanvas.position));
-            BuildUiAndDirector(cam, screenCanvas, screenView, volume);
+            var volume = BuildPostProcessing(cam, Vector3.Distance(cam.transform.position, screenCanvas.position), out var dofVolume);
+            BuildUiAndDirector(cam, screenCanvas, screenView, volume, dofVolume);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             AddToBuildSettings(ScenePath);
-            Debug.Log("[IntroSceneBuilder] Built " + ScenePath);
+            Debug.Log("[IntroSceneBuilder] Built " + ScenePath + ", baking lighting...");
+            BakeLighting();
+        }
+
+        // ------------------------------------------------------------------ baked GI
+
+        // The camera spends the whole intro close to the desk: give it denser lightmaps.
+        const float DeskLightmapScale = 4f;
+        // Below this size (m) an object is lit by light probes rather than its own lightmap.
+        const float ProbeLitSize = 0.2f;
+
+        /// <summary>Bakes lightmaps, light probes and the reflection probe of the open intro scene.</summary>
+        [MenuItem("Endless/Bake Intro Lighting")]
+        public static void BakeLighting()
+        {
+            var scene = EditorSceneManager.GetActiveScene();
+            if (scene.path != ScenePath)
+                scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            Lightmapping.lightingSettings = LightingAsset();
+            var started = System.DateTime.Now;
+            void Done()
+            {
+                Lightmapping.bakeCompleted -= Done;
+                EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
+                Debug.Log($"[IntroSceneBuilder] Lighting baked in {(System.DateTime.Now - started).TotalSeconds:0}s");
+            }
+            Lightmapping.bakeCompleted += Done;
+            if (!Lightmapping.BakeAsync())
+            {
+                Lightmapping.bakeCompleted -= Done;
+                Debug.LogError("[IntroSceneBuilder] Could not start the lighting bake");
+            }
+        }
+
+        static LightingSettings LightingAsset()
+        {
+            string path = $"{MatDir}/IntroLighting.lighting";
+            var ls = Load<LightingSettings>(path);
+            if (ls == null)
+            {
+                ls = new LightingSettings { name = "IntroLighting" };
+                AssetDatabase.CreateAsset(ls, path);
+            }
+            ls.bakedGI = true;
+            ls.realtimeGI = false;
+            ls.mixedBakeMode = MixedLightingMode.Shadowmask;
+            ls.lightmapper = LightingSettings.Lightmapper.ProgressiveGPU;
+            ls.lightmapResolution = 40f;
+            ls.lightmapPadding = 4;
+            ls.lightmapMaxSize = 2048;
+            ls.directSampleCount = 64;
+            ls.indirectSampleCount = 1024;
+            ls.environmentSampleCount = 1024;
+            ls.maxBounces = 4;
+            ls.indirectScale = 1.25f;
+            ls.ao = true;
+            ls.aoMaxDistance = 0.5f;
+            ls.aoExponentIndirect = 1f;
+            ls.aoExponentDirect = 0f;
+            ls.directionalityMode = LightmapsMode.CombinedDirectional;
+            ls.lightmapCompression = LightmapCompression.HighQuality;
+            ls.filteringMode = LightingSettings.FilterMode.Auto;
+            EditorUtility.SetDirty(ls);
+            return ls;
+        }
+
+        /// <summary>Generate lightmap UVs for every Poly Haven model.</summary>
+        static void ConfigureModels()
+        {
+            foreach (var guid in AssetDatabase.FindAssets("t:Model", new[] { $"{PH}/Models" }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                if (!(AssetImporter.GetAtPath(path) is ModelImporter mi) || mi.generateSecondaryUV) continue;
+                mi.generateSecondaryUV = true;
+                mi.SaveAndReimport();
+            }
+        }
+
+        static void ClearGeneratedBoxes()
+        {
+            boxCache.Clear();
+            foreach (var guid in AssetDatabase.FindAssets("Box_ t:Mesh", new[] { GenDir }))
+                AssetDatabase.DeleteAsset(AssetDatabase.GUIDToAssetPath(guid));
+        }
+
+        static void MarkStatic(Transform root, float lightmapScale)
+        {
+            const StaticEditorFlags flags = StaticEditorFlags.ContributeGI | StaticEditorFlags.BatchingStatic |
+                                            StaticEditorFlags.ReflectionProbeStatic | StaticEditorFlags.OccluderStatic |
+                                            StaticEditorFlags.OccludeeStatic;
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>())
+            {
+                GameObjectUtility.SetStaticEditorFlags(r.gameObject, flags);
+                var mesh = r.GetComponent<MeshFilter>()?.sharedMesh;
+                bool small = r.bounds.size.magnitude < ProbeLitSize;
+                bool foliage = r.name.Contains("plant");
+                bool hasUv2 = mesh != null && mesh.uv2 != null && mesh.uv2.Length > 0;
+                if (small || foliage || !hasUv2)
+                {
+                    // Tiny or leafy parts would get only a few blotchy texels: light them by probes.
+                    r.receiveGI = ReceiveGI.LightProbes;
+                    r.lightProbeUsage = LightProbeUsage.BlendProbes;
+                }
+                else
+                {
+                    r.receiveGI = ReceiveGI.Lightmaps;
+                    var so = new SerializedObject(r);
+                    so.FindProperty("m_ScaleInLightmap").floatValue = lightmapScale;
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+            }
+        }
+
+        static void BuildProbes()
+        {
+            var positions = new List<Vector3>();
+            // Coarse grid through the room.
+            for (float x = RoomMinX + 0.3f; x <= RoomMaxX - 0.2f; x += 0.8f)
+            for (float z = RoomMinZ + 0.3f; z <= RoomMaxZ - 0.2f; z += 0.8f)
+                foreach (float y in new[] { 0.25f, 1.1f, 1.9f, 2.5f })
+                    positions.Add(new Vector3(x, y, z));
+            // Dense grid over the desk, where the probe-lit props sit.
+            for (float x = RoomMinX + 0.08f; x <= DeskFrontX + 0.15f; x += 0.15f)
+            for (float z = DeskZ - DeskWidth / 2f; z <= DeskZ + DeskWidth / 2f + 0.01f; z += 0.15f)
+                foreach (float y in new[] { DeskTop + 0.03f, DeskTop + 0.15f, DeskTop + 0.4f })
+                    positions.Add(new Vector3(x, y, z));
+            var group = new GameObject("Light Probes").AddComponent<LightProbeGroup>();
+            group.probePositions = positions.ToArray();
+
+            // One baked reflection probe in front of the desk, box-projected onto the room.
+            var probe = new GameObject("Reflection Probe").AddComponent<ReflectionProbe>();
+            var at = new Vector3(DeskFrontX + 0.35f, 1.15f, DeskZ);
+            probe.transform.position = at;
+            var roomCenter = new Vector3((RoomMinX + RoomMaxX) / 2f, RoomH / 2f, (RoomMinZ + RoomMaxZ) / 2f);
+            probe.center = roomCenter - at;
+            probe.size = new Vector3(RoomMaxX - RoomMinX, RoomH, RoomMaxZ - RoomMinZ);
+            probe.mode = ReflectionProbeMode.Baked;
+            probe.boxProjection = true;
+            // No blending toward the sky near the box edges: the room is closed, and the desk sits
+            // right against a wall, where the sky would wash dark objects out to grey.
+            probe.blendDistance = 0f;
+            probe.resolution = 256;
+            probe.hdr = true;
         }
 
         // ------------------------------------------------------------------ assets
@@ -146,34 +293,25 @@ namespace Endless.EditorTools
             sky.SetFloat("_Rotation", 40f);
             RenderSettings.skybox = sky;
             RenderSettings.ambientMode = AmbientMode.Skybox;
-            RenderSettings.ambientIntensity = 1f;
+            RenderSettings.ambientIntensity = 1.6f;   // sky light through the window, baked
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
 
-            // Afternoon sun shining in through the window in the far (+Z) wall.
+            // Afternoon sun shining in through the window in the far (+Z) wall. Mixed: direct light
+            // (and its highlights) stays realtime, its shadows and every bounce are baked.
+            // The sky seen through the window is the other light source; its bounces are baked too.
             var sun = new GameObject("Sun").AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.color = new Color(1f, 0.94f, 0.84f);
             sun.intensity = 2.6f;
+            sun.lightmapBakeType = LightmapBakeType.Mixed;
             sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = 0.9f;
+            sun.shadowStrength = 1f;
+            sun.shadowAngle = 1.2f;   // soft baked penumbra
+            sun.bounceIntensity = 1f;
             sun.transform.rotation = Quaternion.Euler(28f, 200f, 0f);
             RenderSettings.sun = sun;
-
-            // Soft bounce light filling the room from the window side.
-            var fill = new GameObject("Window Fill").AddComponent<Light>();
-            fill.type = LightType.Point;
-            fill.color = new Color(0.86f, 0.92f, 1f);
-            fill.intensity = 1.4f;
-            fill.range = 7f;
-            fill.shadows = LightShadows.None;
-            fill.transform.position = new Vector3(0.2f, 1.7f, RoomMaxZ - 0.8f);
-
-            var probe = new GameObject("Reflection Probe").AddComponent<ReflectionProbe>();
-            probe.transform.position = new Vector3(0f, 1.3f, 0.6f);
-            probe.size = new Vector3(RoomMaxX - RoomMinX, RoomH, RoomMaxZ - RoomMinZ);
-            probe.mode = ReflectionProbeMode.Realtime;
-            probe.refreshMode = ReflectionProbeRefreshMode.OnAwake;
-            probe.boxProjection = true;
+            // Static shadows always come from the soft baked shadowmask.
+            QualitySettings.shadowmaskMode = ShadowmaskMode.Shadowmask;
         }
 
         // ------------------------------------------------------------------ room
@@ -419,31 +557,53 @@ namespace Endless.EditorTools
             mesh.Clear();
             fill(mesh);
             mesh.name = name;
+            Unwrapping.GenerateSecondaryUVSet(mesh);   // lightmap UVs
             EditorUtility.SetDirty(mesh);
             return mesh;
         }
 
-        static void LocalBox(Transform parent, string name, Vector3 localPos, Vector3 size, Material mat)
+        static readonly Dictionary<string, Mesh> boxCache = new Dictionary<string, Mesh>();
+
+        /// <summary>
+        /// A cube with its size baked into the vertices (UV0 stays 0..1 per face, so tiled materials
+        /// look as before) and proper lightmap UVs: a scaled primitive cube would give a thin wall's
+        /// edges as many lightmap texels as its faces.
+        /// </summary>
+        static Mesh BoxMesh(Vector3 size)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = name;
-            Object.DestroyImmediate(go.GetComponent<Collider>());
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = localPos;
-            go.transform.localScale = size;
-            go.GetComponent<Renderer>().sharedMaterial = mat;
+            string key = string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "Box_{0:0.####}x{1:0.####}x{2:0.####}", size.x, size.y, size.z);
+            if (boxCache.TryGetValue(key, out var cached) && cached != null) return cached;
+            var cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+            var mesh = SaveMesh(key, m =>
+            {
+                var v = cube.vertices;
+                for (int i = 0; i < v.Length; i++) v[i] = Vector3.Scale(v[i], size);
+                m.vertices = v;
+                m.normals = cube.normals;
+                m.uv = cube.uv;
+                m.triangles = cube.triangles;
+                m.RecalculateTangents();
+                m.RecalculateBounds();
+            });
+            boxCache[key] = mesh;
+            return mesh;
         }
 
-        static void Box(Transform parent, string name, Vector3 pos, Vector3 size, Material mat)
+        static GameObject MakeBox(Transform parent, string name, Vector3 size, Material mat)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = name;
-            go.transform.SetParent(parent);
-            go.transform.position = pos;
-            go.transform.localScale = size;
-            go.GetComponent<Renderer>().sharedMaterial = mat;
-            GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
+            var go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+            go.transform.SetParent(parent, false);
+            go.GetComponent<MeshFilter>().sharedMesh = BoxMesh(size);
+            go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            return go;
         }
+
+        static void LocalBox(Transform parent, string name, Vector3 localPos, Vector3 size, Material mat)
+            => MakeBox(parent, name, size, mat).transform.localPosition = localPos;
+
+        static void Box(Transform parent, string name, Vector3 pos, Vector3 size, Material mat)
+            => MakeBox(parent, name, size, mat).transform.position = pos;
 
         static GameObject Place(Transform parent, string model, Vector3 pos, float yaw, float smoothness)
         {
@@ -472,7 +632,8 @@ namespace Endless.EditorTools
             var bg = UiRect("Background", parent, Vector2.zero, Vector2.one);
             bg.gameObject.AddComponent<Image>().color = Color.black;
 
-            var frame = UiRect("Bar Frame", bg, new Vector2(0.25f, 0.475f), new Vector2(0.75f, 0.525f));
+            var loading = UiRect("Loading", bg, Vector2.zero, Vector2.one);
+            var frame = UiRect("Bar Frame", loading, new Vector2(0.25f, 0.475f), new Vector2(0.75f, 0.525f));
             frame.gameObject.AddComponent<Image>().color = new Color(green.r, green.g, green.b, 0.55f);
             var inner = UiRect("Bar Inner", frame, Vector2.zero, Vector2.one);
             inner.offsetMin = new Vector2(6f, 6f);
@@ -484,7 +645,7 @@ namespace Endless.EditorTools
             var fill = UiRect("Fill", fillArea, Vector2.zero, new Vector2(0f, 1f));
             fill.gameObject.AddComponent<Image>().color = green;
 
-            var labelRt = UiRect("Label", bg, new Vector2(0.25f, 0.39f), new Vector2(0.75f, 0.46f));
+            var labelRt = UiRect("Label", loading, new Vector2(0.25f, 0.39f), new Vector2(0.75f, 0.46f));
             var label = labelRt.gameObject.AddComponent<Text>();
             label.font = font;
             label.fontSize = 34;
@@ -492,8 +653,40 @@ namespace Endless.EditorTools
             label.color = green;
             label.text = "LOADING 0%_";
 
+            // Reboot screen, shown after a game over.
+            var reboot = UiRect("Reboot", bg, Vector2.zero, Vector2.one);
+            var titleRt = UiRect("Title", reboot, new Vector2(0.08f, 0.74f), new Vector2(0.92f, 0.86f));
+            var title = titleRt.gameObject.AddComponent<Text>();
+            title.font = font;
+            title.fontSize = 64;
+            title.alignment = TextAnchor.MiddleLeft;
+            title.color = green;
+            title.text = "REBOOTING";
+            var logRt = UiRect("Log", reboot, new Vector2(0.08f, 0.3f), new Vector2(0.92f, 0.7f));
+            var log = logRt.gameObject.AddComponent<Text>();
+            log.font = font;
+            log.fontSize = 30;
+            log.lineSpacing = 1.3f;
+            log.alignment = TextAnchor.UpperLeft;
+            log.color = new Color(green.r, green.g, green.b, 0.75f);
+            var rFrame = UiRect("Bar Frame", reboot, new Vector2(0.08f, 0.16f), new Vector2(0.92f, 0.19f));
+            rFrame.gameObject.AddComponent<Image>().color = new Color(green.r, green.g, green.b, 0.35f);
+            var rInner = UiRect("Bar Inner", rFrame, Vector2.zero, Vector2.one);
+            rInner.offsetMin = new Vector2(4f, 4f);
+            rInner.offsetMax = new Vector2(-4f, -4f);
+            rInner.gameObject.AddComponent<Image>().color = Color.black;
+            var rFill = UiRect("Fill", rInner, Vector2.zero, new Vector2(0f, 1f));
+            rFill.gameObject.AddComponent<Image>().color = green;
+            reboot.gameObject.SetActive(false);
+
             var view = bg.gameObject.AddComponent<LoadingScreenView>();
             var so = new SerializedObject(view);
+            so.FindProperty("loadingGroup").objectReferenceValue = loading.gameObject;
+            so.FindProperty("rebootGroup").objectReferenceValue = reboot.gameObject;
+            so.FindProperty("rebootTitle").objectReferenceValue = title;
+            so.FindProperty("rebootLog").objectReferenceValue = log;
+            so.FindProperty("rebootFill").objectReferenceValue = rFill;
+            so.FindProperty("bar").objectReferenceValue = frame;
             so.FindProperty("fill").objectReferenceValue = fill;
             so.FindProperty("percentLabel").objectReferenceValue = label;
             so.ApplyModifiedPropertiesWithoutUndo();
@@ -530,19 +723,32 @@ namespace Endless.EditorTools
             return cam;
         }
 
-        static Volume BuildPostProcessing(Camera cam, float focus)
+        static Volume BuildPostProcessing(Camera cam, float focus, out Volume dofVolume)
         {
-            string path = $"{MatDir}/IntroVolume.asset";
-            AssetDatabase.DeleteAsset(path);
-            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
-            AssetDatabase.CreateAsset(profile, path);
-
-            var dof = profile.Add<DepthOfField>(true);
+            // Depth of field lives in its own volume: the grade below is faded out during the zoom,
+            // and fading a bokeh DOF by weight makes it pop off at the very end.
+            string dofPath = $"{MatDir}/IntroDofVolume.asset";
+            AssetDatabase.DeleteAsset(dofPath);
+            var dofProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+            AssetDatabase.CreateAsset(dofProfile, dofPath);
+            var dof = dofProfile.Add<DepthOfField>(true);
             dof.mode.Override(DepthOfFieldMode.Bokeh);
             dof.focusDistance.Override(focus);
             dof.aperture.Override(4f);
             dof.focalLength.Override(35f);
             dof.bladeCount.Override(6);
+            foreach (var c in dofProfile.components) AssetDatabase.AddObjectToAsset(c, dofProfile);
+            EditorUtility.SetDirty(dofProfile);
+            var dofGo = new GameObject("DOF Volume");
+            dofVolume = dofGo.AddComponent<Volume>();
+            dofVolume.isGlobal = true;
+            dofVolume.sharedProfile = dofProfile;
+
+            string path = $"{MatDir}/IntroVolume.asset";
+            AssetDatabase.DeleteAsset(path);
+            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            AssetDatabase.CreateAsset(profile, path);
+
             var bloom = profile.Add<Bloom>(true);
             bloom.intensity.Override(0.25f);
             bloom.threshold.Override(1.2f);
@@ -550,7 +756,7 @@ namespace Endless.EditorTools
             var tone = profile.Add<Tonemapping>(true);
             tone.mode.Override(TonemappingMode.Neutral);
             var color = profile.Add<ColorAdjustments>(true);
-            color.postExposure.Override(0.7f);
+            color.postExposure.Override(1.25f);   // interior exposure: the baked room is lit only through the window
             color.contrast.Override(12f);
             color.saturation.Override(8f);
             color.colorFilter.Override(new Color(1f, 0.985f, 0.96f));
@@ -571,7 +777,7 @@ namespace Endless.EditorTools
 
         // ------------------------------------------------------------------ UI + director
 
-        static void BuildUiAndDirector(Camera cam, RectTransform screen, LoadingScreenView screenView, Volume volume)
+        static void BuildUiAndDirector(Camera cam, RectTransform screen, LoadingScreenView screenView, Volume volume, Volume dofVolume)
         {
             // Full-screen copy of the monitor screen, shown once the zoom fills the view.
             var overlay = new GameObject("Overlay Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(CanvasGroup));
@@ -605,6 +811,8 @@ namespace Endless.EditorTools
             so.FindProperty("overlayGroup").objectReferenceValue = overlay.GetComponent<CanvasGroup>();
             so.FindProperty("fadeGroup").objectReferenceValue = fade.GetComponent<CanvasGroup>();
             so.FindProperty("postVolume").objectReferenceValue = volume;
+            so.FindProperty("dofVolume").objectReferenceValue = dofVolume;
+            so.FindProperty("game").objectReferenceValue = GameSceneBuilder.BuildGameRoot(false);
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
