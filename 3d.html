@@ -1,0 +1,2056 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D 조준 게이지 견인 스테이지 — 원통 나선 계단</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000000;
+      color: #ffffff;
+      font-family: "Fredoka", "Nunito", ui-rounded, "SF Pro Rounded", "Pretendard", sans-serif;
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+    }
+
+    #app {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000000;
+    }
+
+    /* 16:9 widescreen viewport matching infinite-loading-game.html */
+    #stage-wrap {
+      position: relative;
+      width: 100vw;
+      height: 56.25vw;
+      max-height: 100vh;
+      max-width: 177.78vh;
+      background: #020604;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    /* Top-left minimal rounded HUD */
+    #hud-left {
+      position: absolute;
+      top: 22px;
+      left: 28px;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    #hud-pct {
+      font-size: clamp(24px, 3.0vw, 40px);
+      font-weight: 900;
+      letter-spacing: -0.01em;
+      color: #ffffff;
+      line-height: 1.05;
+      text-shadow: 0 2px 16px rgba(0, 230, 118, 0.25);
+    }
+
+    #hud-mini-bar {
+      width: clamp(160px, 18vw, 240px);
+      height: 9px;
+      background: #0b1b12;
+      border: 1.5px solid #1e422e;
+      border-radius: 999px;
+      margin: 8px 0 10px;
+      overflow: hidden;
+    }
+
+    #hud-mini-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #00c853, #00e676, #69f0ae);
+      border-radius: 999px;
+      transition: width 0.08s linear;
+    }
+
+    #hud-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: clamp(11px, 1.05vw, 13px);
+      color: #8ab09d;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+
+    #hud-badge {
+      padding: 4px 12px;
+      border: 1.5px solid #1d4d34;
+      background: rgba(0, 230, 118, 0.11);
+      color: #00e676;
+      border-radius: 999px;
+    }
+
+    /* Top-right quick buttons */
+    #hud-right {
+      position: absolute;
+      top: 22px;
+      right: 26px;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .top-btn {
+      background: rgba(6, 18, 12, 0.9);
+      color: #a8dec0;
+      border: 1.5px solid #215238;
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s, transform 0.1s;
+    }
+
+    .top-btn:hover {
+      background: #00e676;
+      color: #031209;
+      border-color: #00e676;
+    }
+
+    .top-btn:active {
+      transform: scale(0.95);
+    }
+
+    .top-btn.accent {
+      border-color: #00e676;
+      color: #00e676;
+    }
+
+    /* Bottom hint pill */
+    #hint-pill {
+      position: absolute;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      pointer-events: none;
+      font-size: clamp(11px, 1.05vw, 13px);
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: #ccead9;
+      background: rgba(4, 14, 9, 0.82);
+      border: 1.5px solid rgba(0, 230, 118, 0.32);
+      padding: 7px 18px;
+      border-radius: 999px;
+      white-space: nowrap;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Clear overlay */
+    #clear-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(2, 8, 5, 0.56);
+      backdrop-filter: blur(4px);
+    }
+
+    #clear-overlay.open {
+      display: flex;
+    }
+
+    #clear-card {
+      text-align: center;
+      padding: 28px 42px;
+      background: rgba(5, 18, 11, 0.94);
+      border: 2px solid #00e676;
+      border-radius: 22px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.72), 0 0 36px rgba(0, 230, 118, 0.22);
+    }
+
+    #clear-title {
+      font-size: clamp(24px, 2.8vw, 34px);
+      font-weight: 900;
+      color: #00e676;
+      margin-bottom: 8px;
+    }
+
+    #clear-sub {
+      font-size: 14px;
+      font-weight: 700;
+      color: #b7d9c6;
+      margin-bottom: 20px;
+    }
+
+    #replay-btn {
+      background: #00e676;
+      color: #03140a;
+      border: none;
+      border-radius: 999px;
+      padding: 10px 26px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 900;
+      cursor: pointer;
+      transition: transform 0.12s, background 0.15s;
+    }
+
+    #replay-btn:hover {
+      background: #69f0ae;
+      transform: translateY(-1px);
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="stage-wrap">
+      <canvas id="gameCanvas"></canvas>
+
+      <div id="hud-left">
+        <div id="hud-pct">99.50%</div>
+        <div id="hud-mini-bar"><div id="hud-mini-fill"></div></div>
+        <div id="hud-meta">
+          <span id="hud-badge">3D · GRAPPLE STAIRS</span>
+          <span id="hud-stats">BUILT 0/6 · MISS 0</span>
+        </div>
+      </div>
+
+      <div id="hud-right">
+        <button id="skip-btn" class="top-btn accent" type="button">계단 완성 시점보기 ▶</button>
+        <button id="reset-btn" class="top-btn" type="button">RESET ↻</button>
+      </div>
+
+      <div id="hint-pill">초록색 3D 큐브를 클릭해 잡은 뒤 → 빌딩 계단 자리에 직접 갖다대세요!</div>
+
+      <div id="clear-overlay">
+        <div id="clear-card">
+          <div id="clear-title">99.60% LINKED!</div>
+          <div id="clear-sub">원통 나선 계단 등반 &amp; 2D 가로 게이지바 전환 완료</div>
+          <button id="replay-btn" type="button">다시 플레이 ↻</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    'use strict';
+
+    // =========================================================================
+    // 16:9 LOGICAL CANVAS & UI REFERENCES
+    // =========================================================================
+    const LW = 1280;
+    const LH = 720;
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const hudPct = document.getElementById('hud-pct');
+    const hudFill = document.getElementById('hud-mini-fill');
+    const hudBadge = document.getElementById('hud-badge');
+    const hudStats = document.getElementById('hud-stats');
+    const hintEl = document.getElementById('hint-pill');
+    const skipBtn = document.getElementById('skip-btn');
+    const resetBtn = document.getElementById('reset-btn');
+    const clearOverlay = document.getElementById('clear-overlay');
+    const replayBtn = document.getElementById('replay-btn');
+
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(LW * dpr);
+      canvas.height = Math.round(LH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // =========================================================================
+    // PALETTE, MATH & 3D VECTOR UTILITIES
+    // =========================================================================
+    const C = {
+      BLACK: '#020604',
+      TRACK: '#0B1710',
+      BORDER: '#1D422E',
+      GREEN: '#00E676',
+      MINT: '#69F0AE',
+      WHITE: '#FFFFFF',
+      RED: '#FF2A54',
+      YELLOW: '#FFEA00'
+    };
+
+    const FONT_UI = '"Fredoka", "Nunito", ui-rounded, "SF Pro Rounded", sans-serif';
+
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+    const easeInOutCubic = (t) => {
+      t = clamp(t, 0, 1);
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    };
+    const easeOutBack = (t) => {
+      t = clamp(t, 0, 1);
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+    };
+
+    function vSub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+    function vDot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+    function vCross(a, b) {
+      return [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0]
+      ];
+    }
+    function vNorm(a) {
+      const l = Math.hypot(a[0], a[1], a[2]) || 1;
+      return [a[0] / l, a[1] / l, a[2] / l];
+    }
+
+    // Directional + specular 3D lighting shader
+    const LIGHT_DIR = vNorm([-0.45, -0.72, 0.52]);
+    function shadeRGB(r, g, b, normal, viewDir, specPow = 20, specAmt = 0.45, amb = 0.34) {
+      const n = vNorm(normal);
+      const diff = Math.max(0, vDot(n, LIGHT_DIR));
+      const h = vNorm([LIGHT_DIR[0] + viewDir[0], LIGHT_DIR[1] + viewDir[1], LIGHT_DIR[2] + viewDir[2]]);
+      const spec = Math.pow(Math.max(0, vDot(n, h)), specPow) * specAmt;
+      const k = amb + (1 - amb) * diff;
+      const rr = Math.round(clamp(r * k + 255 * spec, 0, 255));
+      const gg = Math.round(clamp(g * k + 255 * spec, 0, 255));
+      const bb = Math.round(clamp(b * k + 255 * spec, 0, 255));
+      return `rgb(${rr},${gg},${bb})`;
+    }
+
+    // =========================================================================
+    // TOWER & SPIRAL STAIRCASE GEOMETRY CONSTANTS
+    // =========================================================================
+    const MODULES = 6;
+    const STEPS_PER_MOD = 5;
+    const TOTAL_STEPS = MODULES * STEPS_PER_MOD; // 30 dense spiral steps
+
+    const CYL_R = 112;
+    const CORE_R = CYL_R - 9;
+    const STAIR_OUT_R = 166;
+    const TOWER_H = 540;
+    const BASE_Y = 250;
+    const TOP_Y = BASE_Y - TOWER_H; // -290
+    const STEP_H = TOWER_H / TOTAL_STEPS; // 18px per step
+    const START_ANG = Math.PI * 0.52;
+    const TOTAL_TWIST = Math.PI * 2.55; // ~1.27 full revolutions around the cylinder
+    const STEP_ANG = TOTAL_TWIST / TOTAL_STEPS;
+
+    function getStepPose(stepFloat) {
+      const s = clamp(stepFloat, 0, TOTAL_STEPS);
+      const ang = START_ANG + s * STEP_ANG;
+      const midR = (CYL_R + STAIR_OUT_R) * 0.52;
+      const y = BASE_Y - s * STEP_H;
+      return {
+        ang,
+        x: Math.cos(ang) * midR,
+        y,
+        z: Math.sin(ang) * midR
+      };
+    }
+
+    function getModuleAnchor(modIdx) {
+      return getStepPose((modIdx + 0.5) * STEPS_PER_MOD);
+    }
+
+    // =========================================================================
+    // PROCEDURAL WEB AUDIO SFX
+    // =========================================================================
+    const SFX = {
+      ctx: null,
+      unlock() {
+        try {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        } catch (_) {}
+      },
+      tone(freq, dur = 0.08, type = 'sine', vol = 0.09, slideTo = null) {
+        if (!this.ctx) return;
+        try {
+          const t = this.ctx.currentTime;
+          const o = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          o.type = type;
+          o.frequency.setValueAtTime(freq, t);
+          if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
+          g.gain.setValueAtTime(vol, t);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          o.connect(g);
+          g.connect(this.ctx.destination);
+          o.start(t);
+          o.stop(t + dur);
+        } catch (_) {}
+      },
+      fire() { this.tone(540, 0.09, 'triangle', 0.11, 210); },
+      hook() { this.tone(360, 0.09, 'sine', 0.12, 740); },
+      reel() { this.tone(240 + Math.random() * 70, 0.035, 'triangle', 0.035, 310); },
+      snap() { this.tone(440, 0.12, 'triangle', 0.14, 880); this.tone(160, 0.14, 'sine', 0.12, 70); },
+      buildPop(i) { this.tone(360 + i * 75, 0.075, 'sine', 0.08, 520 + i * 95); },
+      block() { this.tone(150, 0.19, 'sawtooth', 0.11, 62); },
+      swoosh() { this.tone(170, 0.30, 'triangle', 0.09, 490); },
+      climb(floor) { this.tone(280 + floor * 55, 0.10, 'triangle', 0.10, 440 + floor * 65); },
+      stepCharge(idx) { this.tone(320 + idx * 14, 0.055, 'sine', 0.055, 420 + idx * 16); },
+      clear() {
+        this.tone(523.25, 0.14, 'triangle', 0.12, 659.25);
+        setTimeout(() => this.tone(659.25, 0.14, 'triangle', 0.12, 783.99), 90);
+        setTimeout(() => this.tone(783.99, 0.28, 'sine', 0.14, 1046.5), 180);
+      }
+    };
+
+    // =========================================================================
+    // INPUT TRACKING
+    // =========================================================================
+    const keys = {};
+    const justPressed = {};
+    const pointer = { x: LW / 2, y: LH / 2, down: false, justDown: false, justUp: false };
+
+    function toLogicalPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: ((e.clientX - rect.left) / rect.width) * LW,
+        y: ((e.clientY - rect.top) / rect.height) * LH
+      };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      SFX.unlock();
+      const p = toLogicalPos(e);
+      pointer.x = p.x;
+      pointer.y = p.y;
+      pointer.down = true;
+      pointer.justDown = true;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      const p = toLogicalPos(e);
+      pointer.x = p.x;
+      pointer.y = p.y;
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (pointer.down) pointer.justUp = true;
+      pointer.down = false;
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        e.preventDefault();
+      }
+      if (!keys[e.code]) justPressed[e.code] = true;
+      keys[e.code] = true;
+      SFX.unlock();
+      if (e.code === 'KeyR') initGame();
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    resetBtn.addEventListener('click', () => { SFX.unlock(); initGame(); });
+    replayBtn.addEventListener('click', () => { SFX.unlock(); initGame(); });
+
+    skipBtn.addEventListener('click', () => {
+      SFX.unlock();
+      if (game.phase === 'BUILD' || game.phase === 'READY_CLIMB') {
+        game.captured = MODULES;
+        game.camModIdx = MODULES - 1;
+        game.buildHoldT = 0;
+        game.prog = 0.40;
+        game.hookedCore = null;
+        game.flyingCore = null;
+        game.stepBuildAnim.fill(1);
+        game.stepBuildDelay.fill(0);
+        game.lastLitStep = 0;
+        game.phase = 'READY_CLIMB';
+        game.phaseT = 0;
+        // Start climbing & trigger the panoramic zoom-out immediately
+        beginClimbAndZoomOut();
+        updateHUD();
+      }
+    });
+
+    // =========================================================================
+    // GAME STATE: BUILD -> READY_CLIMB -> CLIMB (PANORAMIC ZOOM-OUT) -> TO_2D -> DONE
+    // =========================================================================
+    const game = {
+      phase: 'BUILD',
+      phaseT: 0,
+      time: 0,
+      prog: 0,               // 0 -> 1 (99.50% -> 99.60%)
+      visProg: 0,
+      captured: 0,           // 0..6 spiral stair modules built
+      camModIdx: 0,          // Module currently framed by BUILD camera (waits until green build finishes!)
+      buildHoldT: 0,         // Hold camera steady while 5 emerald stairs visibly pop in, then orbit to next slot
+      miss: 0,
+      shakeT: 0,
+      flashT: 0,
+      flashCol: C.GREEN,
+      camYaw: 0,
+      camPitch: 0,
+      buildOrbit: START_ANG - 0.08,
+      buildFocusY: BASE_Y - 52,
+      zoomOutT: 0,           // 0 -> 1 dramatically on first climb step!
+      hookedCore: null,
+      flyingCore: null,
+      hookBeam: null,
+      reelSfxCd: 0,
+      cores: [],
+      shields: [],
+      particles: [],
+      motes: [],
+      liquidBubbles: [],
+      liquidSlosh: 0,
+      stepBuildAnim: new Array(TOTAL_STEPS).fill(0),
+      stepBuildDelay: new Array(TOTAL_STEPS).fill(0),
+      stepLitFlash: new Array(TOTAL_STEPS).fill(0),
+      lastLitStep: 0,
+      ringWaves: [],
+      climbFloor: 0,
+      climbStepVis: 0,
+      climbHopT: 0,
+      climbHoldCd: 0,
+      climbTrail: []
+    };
+
+    // =========================================================================
+    // UNIFIED 3D LOOK-AT CAMERA (SINGLE SEAMLESS 3D SPACE)
+    // =========================================================================
+    function makeLookAtCam(eye, target, focal = 760, cy = 0.54) {
+      const fwd = vNorm(vSub(target, eye));
+      const worldUp = [0, -1, 0];
+      const right = vNorm(vCross(worldUp, fwd));
+      const up = vCross(fwd, right);
+      return { eye, target, fwd, right, up, focal, cy };
+    }
+
+    function projLookAt(wx, wy, wz, cam) {
+      const dx = wx - cam.eye[0];
+      const dy = wy - cam.eye[1];
+      const dz = wz - cam.eye[2];
+      const cx = dx * cam.right[0] + dy * cam.right[1] + dz * cam.right[2];
+      const cy = dx * cam.up[0] + dy * cam.up[1] + dz * cam.up[2];
+      const cz = dx * cam.fwd[0] + dy * cam.fwd[1] + dz * cam.fwd[2];
+      const safeZ = Math.max(24, cz);
+      const sc = cam.focal / safeZ;
+      return {
+        x: LW * 0.5 + cx * sc,
+        y: LH * cam.cy - cy * sc,
+        z: cz,
+        sc
+      };
+    }
+
+    function unprojLookAt(sx, sy, depthZ, cam) {
+      const cx = ((sx - LW * 0.5) * depthZ) / cam.focal;
+      const cy = ((LH * cam.cy - sy) * depthZ) / cam.focal;
+      return [
+        cam.eye[0] + cam.right[0] * cx + cam.up[0] * cy + cam.fwd[0] * depthZ,
+        cam.eye[1] + cam.right[1] * cx + cam.up[1] * cy + cam.fwd[1] * depthZ,
+        cam.eye[2] + cam.right[2] * cx + cam.up[2] * cy + cam.fwd[2] * depthZ
+      ];
+    }
+
+    function computeActiveCamera() {
+      const buildDist = 665;
+      const dragSteady = game.hookedCore ? 0.28 : 1.0;
+      const aimYawOff = game.phase === 'BUILD' ? game.camYaw * 0.14 * dragSteady : 0;
+      const aimPitchOff = game.phase === 'BUILD' ? game.camPitch * 38 * dragSteady : 0;
+
+      // Full-tower 16:9 panoramic zoomed-out framing when climbing
+      const zEase = easeInOutCubic(game.zoomOutT);
+      const zoomDist = 1140;
+      const zoomOrbit = START_ANG + 0.35 + game.climbStepVis * STEP_ANG * 0.55;
+      const zoomEyeY = (BASE_Y + TOP_Y) * 0.5 - 88;
+      const zoomTgtY = (BASE_Y + TOP_Y) * 0.5 + 16;
+
+      const orbit = lerp(game.buildOrbit, zoomOrbit, zEase) + aimYawOff;
+      const dist = lerp(buildDist, zoomDist, zEase);
+      const eyeY = lerp(game.buildFocusY - 46, zoomEyeY, zEase) + aimPitchOff * 0.42;
+      const tgtY = lerp(game.buildFocusY - 18, zoomTgtY, zEase) + aimPitchOff;
+      const focal = lerp(690, 800, zEase);
+
+      const eye = [Math.cos(orbit) * dist, eyeY, Math.sin(orbit) * dist];
+      const target = [0, tgtY, 0];
+      return makeLookAtCam(eye, target, focal, 0.54);
+    }
+
+    // =========================================================================
+    // FLOATING TRUE-3D GAUGE CUBES & PATROLLING 3D RED ERR SHIELDS
+    // =========================================================================
+    function getCoreSlotLayout(index, total, anchor) {
+      let angSpread;
+      if (total <= 1) {
+        angSpread = 0.34;
+      } else {
+        const side = (index / (total - 1)) * 2 - 1; // -1 .. +1
+        angSpread = clamp(side * 0.64 + (side >= 0 ? 0.08 : -0.08), -0.74, 0.74);
+      }
+      const yPattern = [-122, -62, -14, -108, -42, -84];
+      const yOff = yPattern[index % yPattern.length];
+      return {
+        orbit: anchor.ang - 0.06 + angSpread,
+        y: clamp(anchor.y + yOff, TOP_Y - 46, BASE_Y - 82)
+      };
+    }
+
+    function spawnCore(index, total = MODULES) {
+      const anchor = getModuleAnchor(clamp(game.camModIdx, 0, MODULES - 1));
+      const layout = getCoreSlotLayout(index, total, anchor);
+      const rad = STAIR_OUT_R + 104 + (index % 3) * 26;
+      return {
+        id: index,
+        baseOrbit: layout.orbit,
+        targetBaseOrbit: layout.orbit,
+        rad,
+        baseY: layout.y,
+        targetBaseY: layout.y,
+        x: Math.cos(layout.orbit) * rad,
+        y: layout.y,
+        z: Math.sin(layout.orbit) * rad,
+        ampAng: 0.08 + (index % 3) * 0.03,
+        ampY: 18 + (index % 3) * 7,
+        spd: 0.95 + (index % 4) * 0.22,
+        phase: index * 1.15,
+        spin: index * 0.9,
+        tilt: index * 0.7,
+        size: 27,
+        state: 'FLOAT',
+        pullT: 0
+      };
+    }
+
+    function recenterFloatingCores() {
+      const anchor = getModuleAnchor(clamp(game.camModIdx, 0, MODULES - 1));
+      const floating = game.cores.filter((core) => core.state === 'FLOAT');
+      floating.forEach((core, idx) => {
+        const layout = getCoreSlotLayout(idx, floating.length, anchor);
+        core.targetBaseOrbit = layout.orbit;
+        core.targetBaseY = layout.y;
+      });
+    }
+
+    function spawnShield(i) {
+      const anchor = getModuleAnchor(0);
+      return {
+        baseOrbit: anchor.ang - 0.06,
+        rad: STAIR_OUT_R + 74 + i * 26,
+        yOffset: -52 - i * 64,
+        y: anchor.y - 52 - i * 64,
+        x: 0,
+        z: 0,
+        ampAng: 0.42 + i * 0.08,
+        spd: 1.15 + i * 0.4,
+        phase: i * 2.4,
+        w: 58,
+        h: 34,
+        d: 14
+      };
+    }
+
+    function spawnSparks(x, y, z, col, count = 14) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 70 + Math.random() * 190;
+        game.particles.push({
+          x, y, z,
+          vx: Math.cos(a) * sp,
+          vy: -60 - Math.random() * 170,
+          vz: Math.sin(a) * sp,
+          life: 0.42 + Math.random() * 0.35,
+          maxLife: 0.75,
+          col,
+          sz: 2.5 + Math.random() * 3.5
+        });
+      }
+    }
+
+    function triggerStairModuleBuild(modIdx) {
+      const start = modIdx * STEPS_PER_MOD;
+      for (let k = 0; k < STEPS_PER_MOD; k++) {
+        const idx = start + k;
+        game.stepBuildDelay[idx] = k * 0.075;
+        game.stepBuildAnim[idx] = 0.01;
+        const pose = getStepPose(idx + 0.5);
+        spawnSparks(pose.x, pose.y, pose.z, C.GREEN, 6);
+      }
+      const midPose = getModuleAnchor(modIdx);
+      game.ringWaves.push({ y: midPose.y, r: CYL_R + 6, life: 0.58, maxLife: 0.58, col: C.MINT });
+    }
+
+    function beginClimbAndZoomOut() {
+      game.phase = 'CLIMB';
+      game.phaseT = 0;
+      game.climbFloor = 1;
+      game.climbHopT = 1;
+      game.climbHoldCd = 0.30;
+      game.liquidSlosh = 1.25;
+      SFX.swoosh();
+      SFX.climb(1);
+      updateHUD();
+    }
+
+    function initGame() {
+      game.phase = 'BUILD';
+      game.phaseT = 0;
+      game.time = 0;
+      game.prog = 0;
+      game.visProg = 0;
+      game.captured = 0;
+      game.camModIdx = 0;
+      game.buildHoldT = 0;
+      game.miss = 0;
+      game.shakeT = 0;
+      game.flashT = 0;
+      game.camYaw = 0;
+      game.camPitch = 0;
+      const firstAnchor = getModuleAnchor(0);
+      game.buildOrbit = firstAnchor.ang - 0.08;
+      game.buildFocusY = firstAnchor.y;
+      game.zoomOutT = 0;
+      game.hookedCore = null;
+      game.flyingCore = null;
+      game.hookBeam = null;
+      game.reelSfxCd = 0;
+      game.particles = [];
+      game.ringWaves = [];
+      game.liquidSlosh = 0;
+      game.stepBuildAnim.fill(0);
+      game.stepBuildDelay.fill(0);
+      game.stepLitFlash.fill(0);
+      game.lastLitStep = 0;
+      game.climbFloor = 0;
+      game.climbStepVis = 0;
+      game.climbHopT = 0;
+      game.climbHoldCd = 0;
+      game.climbTrail = [];
+
+      // Fixed pool of exactly MODULES (6) flying 3D cubes — no respawning!
+      game.cores = [];
+      for (let i = 0; i < MODULES; i++) {
+        game.cores.push(spawnCore(i, MODULES));
+      }
+      game.shields = [spawnShield(0), spawnShield(1)];
+
+      game.motes = [];
+      for (let i = 0; i < 64; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = CYL_R + 90 + Math.random() * 560;
+        game.motes.push({
+          x: Math.cos(a) * r,
+          y: TOP_Y - 120 + Math.random() * (TOWER_H + 220),
+          z: Math.sin(a) * r,
+          spd: 14 + Math.random() * 24,
+          sz: 1.5 + Math.random() * 2.5
+        });
+      }
+
+      game.liquidBubbles = [];
+      for (let i = 0; i < 46; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.random() * (CORE_R - 10);
+        game.liquidBubbles.push({
+          a,
+          r,
+          y: BASE_Y - Math.random() * TOWER_H,
+          spd: 32 + Math.random() * 56,
+          sz: 2.2 + Math.random() * 4.4,
+          wobble: Math.random() * Math.PI * 2
+        });
+      }
+
+      clearOverlay.classList.remove('open');
+      updateHUD();
+    }
+
+    function updateHUD() {
+      const pct = 99.50 + game.visProg * 0.10;
+      hudPct.textContent = `${pct.toFixed(2)}%`;
+      hudFill.style.width = `${clamp(game.visProg, 0, 1) * 100}%`;
+
+      if (game.phase === 'BUILD') {
+        hudBadge.textContent = '3D · GRAPPLE STAIRS';
+        hudStats.textContent = `BUILT ${game.captured}/${MODULES} · MISS ${game.miss}`;
+        hintEl.textContent = game.hookedCore
+          ? '잡은 3D 큐브를 원통 빌딩의 초록색 계단 자리에 직접 갖다대세요!'
+          : '초록색 3D 큐브를 클릭해 잡은 뒤 → 빌딩 계단 자리에 직접 갖다대세요!';
+        skipBtn.style.display = '';
+      } else if (game.phase === 'READY_CLIMB') {
+        hudBadge.textContent = 'STAIRS READY · CLIMB!';
+        hudStats.textContent = `30 STEPS BUILT · READY`;
+        hintEl.textContent = '계단 완성! SPACE / ↑ / 클릭으로 올라가며 원통 빌딩 줌아웃!';
+        skipBtn.style.display = 'none';
+      } else if (game.phase === 'CLIMB') {
+        hudBadge.textContent = '3D · CYLINDER WATER GAUGE';
+        hudStats.textContent = `STEP ${Math.round(game.climbStepVis)}/${TOTAL_STEPS} · FLOOR ${game.climbFloor}/${MODULES}`;
+        hintEl.textContent = 'SPACE / ↑ / 클릭으로 나선 계단을 올라가 원통 게이지를 물로 채우세요!';
+        skipBtn.style.display = 'none';
+      } else {
+        hudBadge.textContent = '2D · HORIZONTAL GAUGE';
+        hudStats.textContent = '99.60% COMPLETE';
+        hintEl.textContent = '원통 게이지가 90° 회전해 2D 가로 게이지바로 이어집니다!';
+        skipBtn.style.display = 'none';
+      }
+    }
+
+    // =========================================================================
+    // UPDATE LOOP
+    // =========================================================================
+    function update(dt) {
+      game.time += dt;
+      game.phaseT += dt;
+      if (game.shakeT > 0) game.shakeT = Math.max(0, game.shakeT - dt);
+      if (game.flashT > 0) game.flashT = Math.max(0, game.flashT - dt);
+      if (game.reelSfxCd > 0) game.reelSfxCd = Math.max(0, game.reelSfxCd - dt);
+
+      game.visProg = lerp(game.visProg, game.prog, Math.min(1, dt * 8));
+
+      const targetYaw = clamp((pointer.x - LW * 0.5) / (LW * 0.5), -1, 1);
+      const targetPitch = clamp((pointer.y - LH * 0.5) / (LH * 0.5), -1, 1);
+      game.camYaw = lerp(game.camYaw, targetYaw, Math.min(1, dt * 8));
+      game.camPitch = lerp(game.camPitch, targetPitch, Math.min(1, dt * 8));
+
+      // Ambient floating motes
+      for (const m of game.motes) {
+        m.y -= m.spd * dt;
+        if (m.y < TOP_Y - 140) m.y = BASE_Y + 40;
+      }
+
+      // Effervescent rising water bubbles inside the cylindrical liquid column
+      if (game.liquidSlosh > 0) {
+        game.liquidSlosh = Math.max(0, game.liquidSlosh - dt * 1.45);
+      }
+      const curLiquidTopY = BASE_Y - clamp(game.climbStepVis / TOTAL_STEPS, 0, 1) * TOWER_H;
+      for (const b of game.liquidBubbles) {
+        b.y -= (b.spd + game.liquidSlosh * 45) * dt;
+        b.a += dt * 0.45;
+        if (b.y < curLiquidTopY + 8 || b.y > BASE_Y - 4) {
+          b.y = BASE_Y - 6 - Math.random() * 28;
+          b.a = Math.random() * Math.PI * 2;
+          b.r = 8 + Math.random() * (CORE_R - 14);
+        }
+      }
+
+      // Sequential 5-step assembly pop-in animation
+      for (let i = 0; i < TOTAL_STEPS; i++) {
+        if (game.stepBuildDelay[i] > 0) {
+          game.stepBuildDelay[i] = Math.max(0, game.stepBuildDelay[i] - dt);
+          if (game.stepBuildDelay[i] === 0 && game.stepBuildAnim[i] > 0 && game.stepBuildAnim[i] < 0.05) {
+            SFX.buildPop(i % STEPS_PER_MOD);
+          }
+        } else if (game.stepBuildAnim[i] > 0 && game.stepBuildAnim[i] < 1) {
+          game.stepBuildAnim[i] = Math.min(1, game.stepBuildAnim[i] + dt * 4.5);
+        }
+        if (game.stepLitFlash[i] > 0) {
+          game.stepLitFlash[i] = Math.max(0, game.stepLitFlash[i] - dt * 2.4);
+        }
+      }
+
+      // Expanding circular energy ring waves on cylinder
+      for (let i = game.ringWaves.length - 1; i >= 0; i--) {
+        const w = game.ringWaves[i];
+        w.life -= dt;
+        w.r += 165 * dt;
+        if (w.life <= 0) game.ringWaves.splice(i, 1);
+      }
+
+      // 3D sparks
+      for (let i = game.particles.length - 1; i >= 0; i--) {
+        const p = game.particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        p.vy += 320 * dt;
+        p.life -= dt;
+        if (p.life <= 0) game.particles.splice(i, 1);
+      }
+
+      // Hold camera steady while 5 emerald stairs visibly pop in, THEN smoothly rotate to next slot!
+      if (game.buildHoldT > 0) {
+        game.buildHoldT = Math.max(0, game.buildHoldT - dt);
+        if (game.buildHoldT === 0 && game.phase === 'BUILD') {
+          if (game.captured >= MODULES) {
+            game.phase = 'READY_CLIMB';
+            game.phaseT = 0;
+            game.hookedCore = null;
+            SFX.swoosh();
+            updateHUD();
+          } else {
+            game.camModIdx = game.captured;
+            recenterFloatingCores();
+            SFX.swoosh();
+          }
+        }
+      }
+
+      // Smoothly orbit BUILD camera toward camModIdx
+      const targetAnchor = game.phase === 'READY_CLIMB'
+        ? getStepPose(0.5)
+        : getModuleAnchor(clamp(game.camModIdx, 0, MODULES - 1));
+      const targetOrbit = targetAnchor.ang - 0.08;
+      const targetFocusY = clamp(targetAnchor.y, TOP_Y + 74, BASE_Y - 52);
+      game.buildOrbit = lerp(game.buildOrbit, targetOrbit, Math.min(1, dt * 3.6));
+      game.buildFocusY = lerp(game.buildFocusY, targetFocusY, Math.min(1, dt * 3.6));
+
+      // Flying core snapping directly into its target holographic stair slot
+      if (game.flyingCore) {
+        const fc = game.flyingCore;
+        fc.t = Math.min(1, fc.t + dt * 3.8);
+        const e = easeInOutCubic(fc.t);
+        fc.x = lerp(fc.sx, fc.tx, e);
+        fc.y = lerp(fc.sy, fc.ty, e) - Math.sin(e * Math.PI) * 34;
+        fc.z = lerp(fc.sz, fc.tz, e);
+        if (fc.t >= 1) {
+          const builtIdx = fc.modIdx;
+          game.flyingCore = null;
+          triggerStairModuleBuild(builtIdx);
+          game.buildHoldT = 0.72; // Hold camera steady so player sees all 5 green stairs build before orbiting!
+          SFX.snap();
+          game.shakeT = 0.14;
+          game.flashT = 0.16;
+          game.flashCol = C.GREEN;
+          updateHUD();
+        }
+      }
+
+      const climbTrigger = justPressed.Space || justPressed.ArrowUp || justPressed.KeyW;
+      const climbHeld = keys.Space || keys.ArrowUp || keys.KeyW;
+
+      // -----------------------------------------------------------------------
+      // PHASE 2: READY_CLIMB -> First climb triggers panoramic ZOOM-OUT!
+      // -----------------------------------------------------------------------
+      if (game.phase === 'READY_CLIMB') {
+        if (climbTrigger || pointer.justDown) {
+          beginClimbAndZoomOut();
+        }
+        updateHUD();
+        return;
+      }
+
+      // -----------------------------------------------------------------------
+      // PHASE 3: CLIMB + SIMULTANEOUS PANORAMIC ZOOM-OUT + WATER LIQUID FILL
+      // -----------------------------------------------------------------------
+      if (game.phase === 'CLIMB') {
+        game.zoomOutT = Math.min(1, game.zoomOutT + dt * 0.72);
+
+        if (game.climbHoldCd > 0) game.climbHoldCd -= dt;
+        const curFloorTarget = game.climbFloor * STEPS_PER_MOD;
+        const readyForHoldNext = game.climbStepVis >= curFloorTarget - 1.2;
+        const wantTap = climbTrigger || pointer.justDown;
+        const wantHold = (climbHeld || pointer.down) && game.climbHoldCd <= 0 && readyForHoldNext;
+        if ((wantTap || wantHold) && game.climbFloor < MODULES) {
+          game.climbFloor++;
+          game.climbHopT = 1.0;
+          game.climbHoldCd = 0.58;
+          game.liquidSlosh = Math.min(1.65, game.liquidSlosh + 0.52);
+          SFX.climb(game.climbFloor);
+          updateHUD();
+        }
+
+        // Deliberate, unhurried step-by-step climbing pace (~4.3 steps/sec) so water gauge fill is clearly visible
+        const targetStep = game.climbFloor * STEPS_PER_MOD;
+        const climbSpeed = 4.35;
+        if (game.climbStepVis < targetStep) {
+          game.climbStepVis = Math.min(targetStep, game.climbStepVis + climbSpeed * dt);
+        }
+        if (game.climbHopT > 0) game.climbHopT = Math.max(0, game.climbHopT - dt * 2.4);
+
+        const curWhole = Math.min(TOTAL_STEPS, Math.floor(game.climbStepVis + 0.08));
+        while (game.lastLitStep < curWhole) {
+          const idx = game.lastLitStep;
+          game.stepLitFlash[idx] = 1.0;
+          game.liquidSlosh = Math.min(1.65, game.liquidSlosh + 0.16);
+          const pose = getStepPose(idx + 0.5);
+          spawnSparks(pose.x, pose.y - 6, pose.z, C.MINT, 7);
+          if (idx % 2 === 0 || idx === TOTAL_STEPS - 1) {
+            game.ringWaves.push({ y: pose.y, r: CYL_R + 4, life: 0.48, maxLife: 0.48, col: C.GREEN });
+          }
+          SFX.stepCharge(idx);
+          game.lastLitStep++;
+        }
+
+        game.prog = 0.40 + (game.climbStepVis / TOTAL_STEPS) * 0.60;
+        updateHUD();
+
+        if (game.climbFloor >= MODULES && game.climbStepVis >= TOTAL_STEPS - 0.05) {
+          game.phase = 'TO_2D';
+          game.phaseT = 0;
+          game.prog = 1.0;
+          SFX.clear();
+          updateHUD();
+        }
+        return;
+      }
+
+      // -----------------------------------------------------------------------
+      // PHASE 4: TO_2D -> Cylindrical vertical gauge rotates 90° into 2D bar
+      // -----------------------------------------------------------------------
+      if (game.phase === 'TO_2D') {
+        game.prog = 1.0;
+        updateHUD();
+        if (game.phaseT >= 1.85) {
+          game.phase = 'DONE';
+          clearOverlay.classList.add('open');
+        }
+        return;
+      }
+
+      if (game.phase === 'DONE') {
+        updateHUD();
+        return;
+      }
+
+      // -----------------------------------------------------------------------
+      // PHASE 1: BUILD -> Aim & Grapple Floating 3D Emerald Cubes into Stairs
+      // -----------------------------------------------------------------------
+      const cam = computeActiveCamera();
+      const activeAnchor = getModuleAnchor(clamp(game.camModIdx, 0, MODULES - 1));
+
+      for (const sh of game.shields) {
+        sh.baseOrbit = lerp(sh.baseOrbit, activeAnchor.ang - 0.06, Math.min(1, dt * 3));
+        const a = sh.baseOrbit + Math.sin(game.time * sh.spd + sh.phase) * sh.ampAng;
+        sh.x = Math.cos(a) * sh.rad;
+        sh.z = Math.sin(a) * sh.rad;
+        sh.y = lerp(sh.y, clamp(activeAnchor.y + sh.yOffset, TOP_Y - 18, BASE_Y - 64), Math.min(1, dt * 3));
+      }
+
+      for (const core of game.cores) {
+        core.spin += dt * 1.9;
+        core.tilt += dt * 1.15;
+        if (core.state === 'FLOAT') {
+          core.baseOrbit = lerp(core.baseOrbit, core.targetBaseOrbit, Math.min(1, dt * 3.2));
+          core.baseY = lerp(core.baseY, core.targetBaseY, Math.min(1, dt * 3.2));
+          const a = core.baseOrbit + Math.sin(game.time * core.spd + core.phase) * core.ampAng;
+          core.x = Math.cos(a) * core.rad;
+          core.z = Math.sin(a) * core.rad;
+          core.y = core.baseY + Math.cos(game.time * core.spd * 1.2 + core.phase) * core.ampY;
+        }
+      }
+
+      if (pointer.justDown && !game.hookedCore && !game.flyingCore && game.buildHoldT <= 0) {
+        SFX.fire();
+        let blocked = false;
+        for (const sh of game.shields) {
+          const sp = projLookAt(sh.x, sh.y, sh.z, cam);
+          if (sp.z < 36) continue;
+          const rw = clamp(sh.w * sp.sc * 0.65, 22, 74);
+          const rh = clamp(sh.h * sp.sc * 0.65, 16, 48);
+          if (Math.abs(pointer.x - sp.x) < rw && Math.abs(pointer.y - sp.y) < rh) {
+            blocked = true;
+            game.miss++;
+            game.shakeT = 0.24;
+            game.flashT = 0.20;
+            game.flashCol = C.RED;
+            spawnSparks(sh.x, sh.y, sh.z, C.RED, 16);
+            SFX.block();
+            updateHUD();
+            break;
+          }
+        }
+
+        if (!blocked) {
+          let bestCore = null;
+          let bestDist = Infinity;
+          for (const core of game.cores) {
+            if (core.state !== 'FLOAT') continue;
+            const cp = projLookAt(core.x, core.y, core.z, cam);
+            if (cp.z < 36) continue;
+            const hitR = clamp(core.size * cp.sc * 1.85, 34, 92);
+            const d = Math.hypot(pointer.x - cp.x, pointer.y - cp.y);
+            if (d < hitR && d < bestDist) {
+              bestDist = d;
+              bestCore = core;
+            }
+          }
+
+          if (bestCore) {
+            bestCore.state = 'HOOKED';
+            bestCore.pullT = 0;
+            game.hookedCore = bestCore;
+            SFX.hook();
+            updateHUD();
+          } else {
+            game.hookBeam = { x: pointer.x, y: pointer.y, t: 0.16 };
+          }
+        }
+      }
+
+      // Drag hooked 3D cube directly onto the cylindrical building's holographic stair slot to build!
+      if (game.hookedCore) {
+        const hc = game.hookedCore;
+        const modIdx = game.captured;
+        const slot = getModuleAnchor(modIdx);
+        const slotProj = projLookAt(slot.x, slot.y, slot.z, cam);
+        const cylCenterProj = projLookAt(0, slot.y, 0, cam);
+
+        // Smoothly steer the grabbed 3D cube in 3D space right under the player's cursor at the building's depth plane
+        const hcProjCur = projLookAt(hc.x, hc.y, hc.z, cam);
+        const desiredDepth = lerp(hcProjCur.z, Math.max(220, slotProj.z - 22), Math.min(1, dt * 8));
+        const dragWorld = unprojLookAt(pointer.x, pointer.y, desiredDepth, cam);
+        hc.x = lerp(hc.x, dragWorld[0], Math.min(1, dt * 16));
+        hc.y = lerp(hc.y, dragWorld[1], Math.min(1, dt * 16));
+        hc.z = lerp(hc.z, dragWorld[2], Math.min(1, dt * 16));
+        hc.pullT = clamp(hc.pullT + dt * 2.5, 0, 1);
+
+        if (game.reelSfxCd <= 0 && Math.hypot(pointer.x - hcProjCur.x, pointer.y - hcProjCur.y) > 8) {
+          SFX.reel();
+          game.reelSfxCd = 0.11;
+        }
+
+        // Check if the player has brought the cube into contact with the building or target stair slot
+        const hcProj = projLookAt(hc.x, hc.y, hc.z, cam);
+        const distSlotPx = Math.hypot(hcProj.x - slotProj.x, hcProj.y - slotProj.y);
+        const cylRadPx = (CYL_R + 28) * cylCenterProj.sc;
+        const touchingBuildingWall = Math.abs(hcProj.x - cylCenterProj.x) < cylRadPx
+          && Math.abs(hcProj.y - slotProj.y) < 105;
+        const snappedOnContact = distSlotPx < 78 || touchingBuildingWall;
+        const snappedOnDrop = !pointer.down && (distSlotPx < 135 || (Math.abs(hcProj.x - cylCenterProj.x) < cylRadPx * 1.2 && Math.abs(hcProj.y - slotProj.y) < 135));
+
+        if (snappedOnContact || snappedOnDrop) {
+          game.flyingCore = {
+            sx: hc.x, sy: hc.y, sz: hc.z,
+            tx: slot.x, ty: slot.y, tz: slot.z,
+            x: hc.x, y: hc.y, z: hc.z,
+            t: 0,
+            modIdx
+          };
+          game.captured++;
+          game.prog = (game.captured / MODULES) * 0.40;
+          const idx = game.cores.indexOf(hc);
+          if (idx >= 0) game.cores.splice(idx, 1);
+          game.hookedCore = null;
+          SFX.fire();
+          updateHUD();
+        } else if (!pointer.down) {
+          // Released away from the building -> return cube back to floating orbit
+          hc.state = 'FLOAT';
+          hc.pullT = 0;
+          game.hookedCore = null;
+        }
+      }
+
+      if (game.hookBeam) {
+        game.hookBeam.t -= dt;
+        if (game.hookBeam.t <= 0) game.hookBeam = null;
+      }
+
+      updateHUD();
+    }
+
+    // =========================================================================
+    // 3D DRAWING HELPERS
+    // =========================================================================
+    function drawPoly(c, pts, fill, stroke = null, lw = 1.2) {
+      c.beginPath();
+      c.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) c.lineTo(pts[i].x, pts[i].y);
+      c.closePath();
+      if (fill) { c.fillStyle = fill; c.fill(); }
+      if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); }
+    }
+
+    /**
+     * True 3D rotating faceted emerald gauge cube with directional lighting & lock-on brackets
+     */
+    function draw3DPrismCore(c, core, cam, viewDir, isHooked, isHover) {
+      const s = core.size;
+      const cy = Math.cos(core.spin), sy = Math.sin(core.spin);
+      const cx = Math.cos(core.tilt * 0.7), sx = Math.sin(core.tilt * 0.7);
+
+      const rawVerts = [
+        [-s, -s, -s], [s, -s, -s], [s, s, -s], [-s, s, -s],
+        [-s, -s,  s], [s, -s,  s], [s, s,  s], [-s, s,  s]
+      ];
+
+      const worldVerts = rawVerts.map(([vx, vy, vz]) => {
+        const y1 = vy * cx - vz * sx;
+        const z1 = vy * sx + vz * cx;
+        const x2 = vx * cy + z1 * sy;
+        const z2 = -vx * sy + z1 * cy;
+        return [core.x + x2, core.y + y1, core.z + z2];
+      });
+
+      const projVerts = worldVerts.map(([wx, wy, wz]) => projLookAt(wx, wy, wz, cam));
+      const centerP = projLookAt(core.x, core.y, core.z, cam);
+      if (centerP.z < 36) return;
+
+      const faceDefs = [
+        { idx: [0, 1, 2, 3], n: [0, 0, -1] },
+        { idx: [5, 4, 7, 6], n: [0, 0,  1] },
+        { idx: [4, 0, 3, 7], n: [-1, 0, 0] },
+        { idx: [1, 5, 6, 2], n: [ 1, 0, 0] },
+        { idx: [4, 5, 1, 0], n: [0, -1, 0] },
+        { idx: [3, 2, 6, 7], n: [0,  1, 0] }
+      ];
+
+      const visibleFaces = [];
+      for (const f of faceDefs) {
+        const [nx, ny, nz] = f.n;
+        const ny1 = ny * cx - nz * sx;
+        const nz1 = ny * sx + nz * cx;
+        const nx2 = nx * cy + nz1 * sy;
+        const nz2 = -nx * sy + nz1 * cy;
+        const rn = [nx2, ny1, nz2];
+
+        const pts = f.idx.map((i) => projVerts[i]);
+        const area = (pts[1].x - pts[0].x) * (pts[2].y - pts[0].y) - (pts[1].y - pts[0].y) * (pts[2].x - pts[0].x);
+        if (area < 0) continue;
+        const avgZ = (pts[0].z + pts[1].z + pts[2].z + pts[3].z) * 0.25;
+        visibleFaces.push({ pts, rn, avgZ });
+      }
+      visibleFaces.sort((a, b) => b.avgZ - a.avgZ);
+
+      c.save();
+      c.shadowColor = C.GREEN;
+      c.shadowBlur = isHooked || isHover ? 26 : 16;
+
+      for (const f of visibleFaces) {
+        const col = isHooked
+          ? shadeRGB(130, 255, 195, f.rn, viewDir, 18, 0.72, 0.45)
+          : shadeRGB(0, 232, 118, f.rn, viewDir, 22, 0.62, 0.40);
+        drawPoly(c, f.pts, col, 'rgba(235, 255, 245, 0.92)', 1.7);
+
+        const mx = (f.pts[0].x + f.pts[1].x + f.pts[2].x + f.pts[3].x) * 0.25;
+        const my = (f.pts[0].y + f.pts[1].y + f.pts[2].y + f.pts[3].y) * 0.25;
+        const innerPts = f.pts.map((pt) => ({ x: lerp(mx, pt.x, 0.42), y: lerp(my, pt.y, 0.42) }));
+        drawPoly(c, innerPts, 'rgba(255, 255, 255, 0.32)', 'rgba(255, 255, 255, 0.65)', 1);
+      }
+
+      // Rotating outer holographic halo ring
+      const scR = clamp(s * centerP.sc * 1.48, 18, 66);
+      c.shadowBlur = 0;
+      c.strokeStyle = isHooked ? C.WHITE : 'rgba(105, 240, 174, 0.65)';
+      c.lineWidth = isHooked ? 2.4 : 1.5;
+      c.beginPath();
+      c.ellipse(centerP.x, centerP.y, scR, scR * 0.42, core.spin * 0.5, 0, Math.PI * 2);
+      c.stroke();
+
+      // Target lock-on corner brackets when hovered or hooked
+      if (isHover || isHooked) {
+        const br = clamp(s * centerP.sc * 1.58, 22, 72) + Math.sin(game.time * 12) * 3;
+        const b = br * 0.28;
+        c.strokeStyle = C.WHITE;
+        c.lineWidth = 2.6;
+        c.beginPath();
+        c.moveTo(centerP.x - br, centerP.y - br + b); c.lineTo(centerP.x - br, centerP.y - br); c.lineTo(centerP.x - br + b, centerP.y - br);
+        c.moveTo(centerP.x + br - b, centerP.y - br); c.lineTo(centerP.x + br, centerP.y - br); c.lineTo(centerP.x + br, centerP.y - br + b);
+        c.moveTo(centerP.x + br, centerP.y + br - b); c.lineTo(centerP.x + br, centerP.y + br); c.lineTo(centerP.x + br - b, centerP.y + br);
+        c.moveTo(centerP.x - br + b, centerP.y + br); c.lineTo(centerP.x - br, centerP.y + br); c.lineTo(centerP.x - br, centerP.y + br - b);
+        c.stroke();
+      }
+      c.restore();
+    }
+
+    /**
+     * True 3D extruded crimson ERR hazard barrier facing outward tangentially around the tower
+     */
+    function draw3DErrShield(c, sh, cam, viewDir) {
+      const ang = Math.atan2(sh.z, sh.x);
+      const outN = [Math.cos(ang), 0, Math.sin(ang)];
+      const tan = [-Math.sin(ang), 0, Math.cos(ang)];
+      const hw = sh.w * 0.52;
+      const hh = sh.h * 0.52;
+      const hd = (sh.d || 14) * 0.5;
+
+      function pt(tOff, yOff, nOff) {
+        return projLookAt(
+          sh.x + tan[0] * tOff + outN[0] * nOff,
+          sh.y + yOff,
+          sh.z + tan[2] * tOff + outN[2] * nOff,
+          cam
+        );
+      }
+
+      const f0 = pt(-hw, -hh, hd), f1 = pt(hw, -hh, hd), f2 = pt(hw, hh, hd), f3 = pt(-hw, hh, hd);
+      const b0 = pt(-hw, -hh, -hd), b1 = pt(hw, -hh, -hd), b2 = pt(hw, hh, -hd), b3 = pt(-hw, hh, -hd);
+      const centerP = projLookAt(sh.x + outN[0] * hd, sh.y, sh.z + outN[2] * hd, cam);
+      if (centerP.z < 36) return;
+
+      c.save();
+      c.shadowColor = C.RED;
+      c.shadowBlur = 18;
+
+      drawPoly(c, [b0, b1, f1, f0], '#FF6B84', 'rgba(255,255,255,0.6)', 1.2);
+      drawPoly(c, [b3, b2, f2, f3], '#7A0B20', 'rgba(255,140,160,0.4)', 1.0);
+      drawPoly(c, [b0, f0, f3, b3], '#9E112B', 'rgba(255,140,160,0.45)', 1.1);
+      drawPoly(c, [f1, b1, b2, f2], '#9E112B', 'rgba(255,140,160,0.45)', 1.1);
+
+      const frontCol = shadeRGB(235, 28, 66, outN, viewDir, 18, 0.45, 0.32);
+      drawPoly(c, [f0, f1, f2, f3], frontCol, C.WHITE, 2.0);
+
+      // Diagonal yellow hazard stripes clipped inside the front face
+      c.save();
+      c.beginPath();
+      c.moveTo(f0.x, f0.y); c.lineTo(f1.x, f1.y); c.lineTo(f2.x, f2.y); c.lineTo(f3.x, f3.y);
+      c.closePath();
+      c.clip();
+      for (let st = -1; st < 4; st++) {
+        const t0 = st * 0.34;
+        const t1 = t0 + 0.12;
+        const p0 = { x: lerp(f0.x, f1.x, t0), y: lerp(f0.y, f1.y, t0) };
+        const p1 = { x: lerp(f0.x, f1.x, t1), y: lerp(f0.y, f1.y, t1) };
+        const p2 = { x: lerp(f3.x, f2.x, t1 - 0.18), y: lerp(f3.y, f2.y, t1 - 0.18) };
+        const p3 = { x: lerp(f3.x, f2.x, t0 - 0.18), y: lerp(f3.y, f2.y, t0 - 0.18) };
+        drawPoly(c, [p0, p1, p2, p3], 'rgba(255, 234, 0, 0.32)');
+      }
+      c.restore();
+
+      c.shadowBlur = 0;
+      c.fillStyle = C.WHITE;
+      c.font = `900 ${Math.round(clamp(15 * centerP.sc, 9, 22))}px ${FONT_UI}`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('ERR', centerP.x, centerP.y + 1);
+      c.restore();
+    }
+
+    /**
+     * Articulated stylized runner climbing the helical spiral stairs
+     */
+    function drawClimber(c, x, y, sc, phase, hopAmt) {
+      c.save();
+      c.translate(x, y - hopAmt * 22 * sc);
+      c.scale(sc, sc);
+
+      const s = Math.sin(phase);
+
+      // Emerald energy scarf trailing behind
+      c.save();
+      c.strokeStyle = C.GREEN;
+      c.shadowColor = C.GREEN;
+      c.shadowBlur = 12;
+      c.lineWidth = 4.5;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(0, -34);
+      c.quadraticCurveTo(-18, -32 + s * 6, -34, -22 - s * 7);
+      c.stroke();
+      c.restore();
+
+      // Legs
+      c.lineCap = 'round';
+      c.strokeStyle = '#A8DBC0';
+      c.lineWidth = 4.8;
+      c.beginPath();
+      c.moveTo(-2, -14); c.lineTo(-10 - s * 5, -7); c.lineTo(-14 - s * 7, 0);
+      c.stroke();
+
+      c.strokeStyle = C.WHITE;
+      c.lineWidth = 5.2;
+      c.beginPath();
+      c.moveTo(2, -14); c.lineTo(10 + s * 6, -9); c.lineTo(14 + s * 6, -2);
+      c.stroke();
+
+      // Torso
+      c.fillStyle = C.WHITE;
+      c.beginPath();
+      c.moveTo(-6, -34); c.lineTo(7, -34); c.lineTo(4, -13); c.lineTo(-4, -13);
+      c.closePath();
+      c.fill();
+      c.fillStyle = C.GREEN;
+      c.fillRect(-1.5, -30, 4, 8);
+
+      // Pumping arms
+      c.strokeStyle = C.WHITE;
+      c.lineWidth = 4;
+      c.beginPath();
+      c.moveTo(2, -31); c.lineTo(12, -25 - s * 7); c.lineTo(18, -32 - s * 8);
+      c.stroke();
+
+      // Head + emerald visor
+      c.fillStyle = C.WHITE;
+      c.beginPath();
+      c.arc(1, -43, 7.5, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = C.GREEN;
+      c.fillRect(2.5, -45.5, 6.2, 3);
+
+      c.restore();
+    }
+
+    /**
+     * 1st-person 3D grapple launcher + tension wave beam + crosshair during BUILD
+     */
+    function drawLauncherAndCrosshair(c, cam) {
+      const gunX = LW * 0.5 + (pointer.x - LW * 0.5) * 0.22;
+      const gunY = LH + 18 + (game.hookedCore ? Math.sin(game.time * 42) * 3.5 : 0);
+      const muzzleX = gunX + (pointer.x - gunX) * 0.16;
+      const muzzleY = LH - 110 + (pointer.y - LH * 0.5) * 0.08;
+
+      // Active grapple energy cable
+      if (game.hookedCore) {
+        const cp = projLookAt(game.hookedCore.x, game.hookedCore.y, game.hookedCore.z, cam);
+        c.save();
+        c.shadowColor = C.GREEN;
+        c.shadowBlur = 18;
+        c.strokeStyle = C.GREEN;
+        c.lineWidth = 6.5;
+        c.beginPath();
+        const segs = 22;
+        for (let i = 0; i <= segs; i++) {
+          const t = i / segs;
+          const bx = lerp(muzzleX, cp.x, t);
+          const by = lerp(muzzleY, cp.y, t);
+          const vib = Math.sin(t * Math.PI * 5 - game.time * 38) * Math.sin(t * Math.PI) * 9;
+          if (i === 0) c.moveTo(bx + vib, by + vib * 0.4);
+          else c.lineTo(bx + vib, by + vib * 0.4);
+        }
+        c.stroke();
+
+        c.strokeStyle = C.WHITE;
+        c.lineWidth = 2.2;
+        c.stroke();
+        c.restore();
+      } else if (game.hookBeam) {
+        const a = game.hookBeam.t / 0.16;
+        c.save();
+        c.strokeStyle = `rgba(105, 240, 174, ${(a * 0.7).toFixed(3)})`;
+        c.lineWidth = 3;
+        c.beginPath();
+        c.moveTo(muzzleX, muzzleY);
+        c.lineTo(game.hookBeam.x, game.hookBeam.y);
+        c.stroke();
+        c.restore();
+      }
+
+      // Sleek sculpted 1st-person launcher chassis at bottom center
+      c.save();
+      c.translate(gunX, gunY);
+      const ang = Math.atan2(pointer.y - gunY, pointer.x - gunX) + Math.PI / 2;
+      c.rotate(clamp(ang * 0.42, -0.35, 0.35));
+
+      // Side rails
+      c.fillStyle = '#0A1E14';
+      c.strokeStyle = 'rgba(105, 240, 174, 0.55)';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.roundRect(-48, -118, 96, 130, 18);
+      c.fill();
+      c.stroke();
+
+      // Central barrel & glowing energy core slit
+      c.fillStyle = '#05100A';
+      c.beginPath();
+      c.roundRect(-24, -142, 48, 120, 10);
+      c.fill();
+      c.strokeStyle = C.MINT;
+      c.stroke();
+
+      c.shadowColor = C.GREEN;
+      c.shadowBlur = game.hookedCore ? 22 : 12;
+      c.fillStyle = game.hookedCore ? C.WHITE : C.GREEN;
+      c.beginPath();
+      c.roundRect(-7, -130, 14, 72, 7);
+      c.fill();
+      c.restore();
+
+      // Precision circular targeting reticle at mouse pointer
+      c.save();
+      c.translate(pointer.x, pointer.y);
+      const locked = !!game.hookedCore;
+      const r = locked ? 18 : 22;
+      c.strokeStyle = locked ? C.WHITE : C.GREEN;
+      c.lineWidth = 2.2;
+      c.beginPath();
+      c.arc(0, 0, r, 0, Math.PI * 2);
+      c.stroke();
+
+      c.beginPath();
+      c.moveTo(-r - 8, 0); c.lineTo(-r + 5, 0);
+      c.moveTo(r - 5, 0); c.lineTo(r + 8, 0);
+      c.moveTo(0, -r - 8); c.lineTo(0, -r + 5);
+      c.moveTo(0, r - 5); c.lineTo(0, r + 8);
+      c.stroke();
+
+      c.fillStyle = C.WHITE;
+      c.beginPath();
+      c.arc(0, 0, 2.8, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+
+    /**
+     * Phase 4: Vertical Cylindrical Gauge smoothly rotates 90° and expands into full-width 16:9 2D Horizontal Loading Bar
+     */
+    function drawTo2DPhase(c) {
+      const k = easeInOutCubic(clamp(game.phaseT / 1.75, 0, 1));
+      const rot = lerp(0, Math.PI / 2, clamp(k / 0.62, 0, 1));
+      const expand = easeInOutCubic(clamp((k - 0.45) / 0.55, 0, 1));
+
+      c.fillStyle = '#020604';
+      c.fillRect(0, 0, LW, LH);
+
+      // Subtle background grid fading in
+      c.save();
+      c.strokeStyle = `rgba(0, 230, 118, ${(0.07 * expand).toFixed(3)})`;
+      c.lineWidth = 1;
+      for (let x = 0; x <= LW; x += 80) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, LH); c.stroke(); }
+      for (let y = 0; y <= LH; y += 80) { c.beginPath(); c.moveTo(0, y); c.lineTo(LW, y); c.stroke(); }
+      c.restore();
+
+      const barW = lerp(110, 88, expand);
+      const barH = lerp(520, LW, expand);
+
+      c.save();
+      c.translate(LW * 0.5, LH * 0.5);
+      c.rotate(rot);
+
+      // Rounded bar track
+      c.fillStyle = C.TRACK;
+      c.beginPath();
+      c.roundRect(-barW / 2, -barH / 2, barW, barH, lerp(44, 0, expand));
+      c.fill();
+
+      // Luminous full emerald fill
+      const g = c.createLinearGradient(-barW / 2, 0, barW / 2, 0);
+      g.addColorStop(0, '#00B85C');
+      g.addColorStop(0.5, C.GREEN);
+      g.addColorStop(1, C.MINT);
+      c.shadowColor = C.GREEN;
+      c.shadowBlur = 28;
+      c.fillStyle = g;
+      c.beginPath();
+      c.roundRect(-barW / 2, -barH / 2, barW, barH, lerp(44, 0, expand));
+      c.fill();
+
+      c.shadowBlur = 0;
+      c.strokeStyle = C.WHITE;
+      c.lineWidth = 2.5;
+      c.stroke();
+
+      c.restore();
+
+      if (expand > 0.35) {
+        c.save();
+        c.globalAlpha = clamp((expand - 0.35) / 0.65, 0, 1);
+        c.fillStyle = C.WHITE;
+        c.font = `900 22px ${FONT_UI}`;
+        c.textAlign = 'center';
+        c.fillText('2D GAUGE BAR LINKED · 99.60%', LW * 0.5, LH * 0.5 - 76);
+        c.restore();
+      }
+    }
+
+    // =========================================================================
+    // MAIN 3D SCENE RENDERER (CYLINDRICAL GLASS BUILDING + WATER GAUGE + STAIRS)
+    // =========================================================================
+    function draw() {
+      if (game.phase === 'TO_2D' || game.phase === 'DONE') {
+        drawTo2DPhase(ctx);
+        return;
+      }
+
+      const ox = game.shakeT > 0 ? (Math.random() - 0.5) * 14 : 0;
+      const oy = game.shakeT > 0 ? (Math.random() - 0.5) * 11 : 0;
+
+      ctx.save();
+      ctx.translate(ox, oy);
+
+      // 1) Deep obsidian sky + volumetric emerald horizon aura
+      const sky = ctx.createRadialGradient(LW * 0.5, LH * 0.44, 40, LW * 0.5, LH * 0.5, LW * 0.78);
+      sky.addColorStop(0, '#092417');
+      sky.addColorStop(0.5, '#040F09');
+      sky.addColorStop(1, '#010402');
+      ctx.fillStyle = sky;
+      ctx.fillRect(-20, -20, LW + 40, LH + 40);
+
+      const cam = computeActiveCamera();
+      const viewDir = vNorm(vSub(cam.eye, [0, 0, 0]));
+
+      // 2) Circular 3D neon plaza floor beneath the cylindrical building
+      const rings = [CYL_R + 28, CYL_R + 110, CYL_R + 220, CYL_R + 360];
+      const floorSegs = 32;
+      for (let ri = 0; ri < rings.length; ri++) {
+        const rr = rings[ri];
+        ctx.strokeStyle = ri === 0 ? 'rgba(0, 230, 118, 0.52)' : `rgba(0, 230, 118, ${(0.22 - ri * 0.045).toFixed(3)})`;
+        ctx.lineWidth = ri === 0 ? 2.2 : 1.2;
+        ctx.beginPath();
+        let started = false;
+        for (let i = 0; i <= floorSegs; i++) {
+          const a = (i / floorSegs) * Math.PI * 2;
+          const p = projLookAt(Math.cos(a) * rr, BASE_Y + 6, Math.sin(a) * rr, cam);
+          if (p.z < 30) { started = false; continue; }
+          if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.stroke();
+      }
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const p0 = projLookAt(Math.cos(a) * (CYL_R + 20), BASE_Y + 6, Math.sin(a) * (CYL_R + 20), cam);
+        const p1 = projLookAt(Math.cos(a) * (CYL_R + 360), BASE_Y + 6, Math.sin(a) * (CYL_R + 360), cam);
+        if (p0.z > 30 && p1.z > 30) {
+          ctx.strokeStyle = 'rgba(0, 230, 118, 0.11)';
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+        }
+      }
+
+      // Ambient drifting motes
+      ctx.fillStyle = 'rgba(105, 240, 174, 0.45)';
+      for (const m of game.motes) {
+        const p = projLookAt(m.x, m.y, m.z, cam);
+        if (p.z < 40) continue;
+        const r = clamp(m.sz * p.sc, 1, 4);
+        ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // 3) Unified depth-sorted draw list (Z-sorting for true glass transparency & spiral wrap-around)
+      const drawList = [];
+      const SEGS = 24;
+      const liquidRatio = clamp(game.climbStepVis / TOTAL_STEPS, 0, 1);
+      const liquidTopY = BASE_Y - liquidRatio * TOWER_H;
+
+      // 3A) Cylindrical Glass Building Outer Shell + Water-Like Emerald Liquid Core
+      for (let i = 0; i < SEGS; i++) {
+        const a0 = (i / SEGS) * Math.PI * 2;
+        const a1 = ((i + 1) / SEGS) * Math.PI * 2;
+        const aMid = (a0 + a1) * 0.5;
+        const n = [Math.cos(aMid), 0, Math.sin(aMid)];
+        const facingCam = vDot(n, viewDir) > -0.05;
+
+        const c0x = Math.cos(a0) * CYL_R, c0z = Math.sin(a0) * CYL_R;
+        const c1x = Math.cos(a1) * CYL_R, c1z = Math.sin(a1) * CYL_R;
+
+        // Outer translucent glass panel
+        const ob0 = projLookAt(c0x, BASE_Y, c0z, cam);
+        const ob1 = projLookAt(c1x, BASE_Y, c1z, cam);
+        const ot1 = projLookAt(c1x, TOP_Y, c1z, cam);
+        const ot0 = projLookAt(c0x, TOP_Y, c0z, cam);
+        const avgZ = (ob0.z + ob1.z + ot1.z + ot0.z) * 0.25;
+
+        if (avgZ > 40) {
+          const glassFill = facingCam
+            ? shadeRGB(14, 42, 30, n, viewDir, 36, 0.58, 0.48)
+            : 'rgb(5, 16, 11)';
+          drawList.push({
+            z: avgZ + (facingCam ? -9 : 16),
+            draw: () => {
+              ctx.save();
+              ctx.globalAlpha = facingCam ? 0.26 : 0.78;
+              drawPoly(ctx, [ob0, ob1, ot1, ot0], glassFill, facingCam ? 'rgba(158, 255, 208, 0.22)' : null, 1);
+              if (facingCam && (i % 4 === 0)) {
+                ctx.globalAlpha = 0.36;
+                ctx.strokeStyle = 'rgba(210, 255, 236, 0.55)';
+                ctx.lineWidth = 1.4;
+                ctx.beginPath(); ctx.moveTo(ob0.x, ob0.y); ctx.lineTo(ot0.x, ot0.y); ctx.stroke();
+              }
+              ctx.restore();
+            }
+          });
+        }
+
+        // Inner water-like emerald liquid gauge column filling up as the player climbs!
+        if (liquidRatio > 0.005) {
+          const sloshAmp = 4.5 + game.liquidSlosh * 10.5;
+          const wave0 = Math.sin(a0 * 3 + game.time * 4.8) * sloshAmp + Math.cos(a0 * 5 - game.time * 3.4) * (sloshAmp * 0.4);
+          const wave1 = Math.sin(a1 * 3 + game.time * 4.8) * sloshAmp + Math.cos(a1 * 5 - game.time * 3.4) * (sloshAmp * 0.4);
+          const yTop0 = clamp(liquidTopY + wave0, TOP_Y, BASE_Y);
+          const yTop1 = clamp(liquidTopY + wave1, TOP_Y, BASE_Y);
+          const liqR = CYL_R - 7;
+          const k0x = Math.cos(a0) * liqR, k0z = Math.sin(a0) * liqR;
+          const k1x = Math.cos(a1) * liqR, k1z = Math.sin(a1) * liqR;
+
+          const kb0 = projLookAt(k0x, BASE_Y, k0z, cam);
+          const kb1 = projLookAt(k1x, BASE_Y, k1z, cam);
+          const kt1 = projLookAt(k1x, yTop1, k1z, cam);
+          const kt0 = projLookAt(k0x, yTop0, k0z, cam);
+          const coreZ = (kb0.z + kb1.z + kt1.z + kt0.z) * 0.25;
+
+          if (coreZ > 40) {
+            const coreCol = facingCam
+              ? shadeRGB(0, 228, 128, n, viewDir, 18, 0.50, 0.36)
+              : 'rgb(0, 128, 72)';
+            drawList.push({
+              z: coreZ + (facingCam ? -2 : 8),
+              draw: () => {
+                ctx.save();
+                ctx.globalAlpha = facingCam ? 0.84 : 0.72;
+                drawPoly(ctx, [kb0, kb1, kt1, kt0], coreCol, coreCol, 0.8);
+                if (facingCam) {
+                  ctx.globalAlpha = 0.96;
+                  ctx.strokeStyle = C.WHITE;
+                  ctx.lineWidth = 3.0;
+                  ctx.beginPath(); ctx.moveTo(kt0.x, kt0.y); ctx.lineTo(kt1.x, kt1.y); ctx.stroke();
+                }
+                ctx.restore();
+              }
+            });
+          }
+        }
+      }
+
+      // Luminous sloshing water surface meniscus + concentric water ripples + rising bubbles inside cylinder
+      if (liquidRatio > 0.01) {
+        const liqR = CYL_R - 7;
+        const sloshAmp = 4.5 + game.liquidSlosh * 10.5;
+        const capPts = [];
+        const ripplePts = [];
+        for (let i = 0; i < SEGS; i++) {
+          const a = (i / SEGS) * Math.PI * 2;
+          const w = Math.sin(a * 3 + game.time * 4.8) * sloshAmp + Math.cos(a * 5 - game.time * 3.4) * (sloshAmp * 0.4);
+          const ySurf = clamp(liquidTopY + w, TOP_Y, BASE_Y);
+          capPts.push(projLookAt(Math.cos(a) * liqR, ySurf, Math.sin(a) * liqR, cam));
+          const rRip = liqR * (0.48 + 0.16 * Math.sin(game.time * 4.2));
+          ripplePts.push(projLookAt(Math.cos(a) * rRip, ySurf - 1, Math.sin(a) * rRip, cam));
+        }
+        const capCenter = projLookAt(0, liquidTopY, 0, cam);
+        drawList.push({
+          z: capCenter.z - 5,
+          draw: () => {
+            ctx.save();
+            ctx.shadowColor = C.GREEN;
+            ctx.shadowBlur = 18;
+            drawPoly(ctx, capPts, 'rgba(130, 255, 200, 0.72)', C.WHITE, 2.2);
+            ctx.shadowBlur = 0;
+            drawPoly(ctx, ripplePts, 'rgba(220, 255, 240, 0.30)', 'rgba(255, 255, 255, 0.65)', 1.4);
+            ctx.restore();
+          }
+        });
+
+        for (const b of game.liquidBubbles) {
+          if (b.y <= liquidTopY + 10 || b.y >= BASE_Y - 2) continue;
+          const bx = Math.cos(b.a) * b.r;
+          const bz = Math.sin(b.a) * b.r;
+          const bp = projLookAt(bx, b.y, bz, cam);
+          if (bp.z < 40) continue;
+          drawList.push({
+            z: bp.z - 4,
+            draw: () => {
+              const rad = clamp(b.sz * bp.sc, 1.5, 6.5);
+              ctx.save();
+              ctx.fillStyle = 'rgba(225, 255, 242, 0.62)';
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.arc(bp.x, bp.y, rad, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
+          });
+        }
+      }
+
+      // Roof crown ring & rooftop beacon
+      const roofPts = [];
+      for (let i = 0; i < SEGS; i++) {
+        const a = (i / SEGS) * Math.PI * 2;
+        roofPts.push(projLookAt(Math.cos(a) * (CYL_R + 4), TOP_Y, Math.sin(a) * (CYL_R + 4), cam));
+      }
+      const roofCenter = projLookAt(0, TOP_Y, 0, cam);
+      drawList.push({
+        z: roofCenter.z - 10,
+        draw: () => {
+          drawPoly(ctx, roofPts, 'rgba(10, 34, 22, 0.82)', C.MINT, 2.2);
+          ctx.save();
+          ctx.shadowColor = C.GREEN;
+          ctx.shadowBlur = 16;
+          ctx.fillStyle = C.WHITE;
+          ctx.beginPath();
+          ctx.arc(roofCenter.x, roofCenter.y, clamp(8 * roofCenter.sc, 3, 10), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      });
+
+      // 3B) 30 Dense Helical Spiral Stairs (immediately vivid emerald green when built!)
+      for (let i = 0; i < TOTAL_STEPS; i++) {
+        const modIdx = Math.floor(i / STEPS_PER_MOD);
+        const built = modIdx < game.captured;
+        const isNextHolo = game.phase === 'BUILD' && game.buildHoldT <= 0 && modIdx === game.captured;
+        if (!built && !isNextHolo) continue;
+
+        const buildAnim = built ? easeOutBack(game.stepBuildAnim[i]) : 1;
+        if (built && game.stepBuildAnim[i] <= 0.002) continue;
+
+        const a0 = START_ANG + i * STEP_ANG;
+        const a1 = START_ANG + (i + 1.06) * STEP_ANG;
+        const aMid = (a0 + a1) * 0.5;
+        const yTop = BASE_Y - (i + 1) * STEP_H;
+        const yBot = yTop + 12;
+        const rIn = CYL_R - 4;
+        const rOut = lerp(CYL_R + 4, STAIR_OUT_R, clamp(buildAnim, 0, 1.08));
+
+        const nOut = [Math.cos(aMid), 0, Math.sin(aMid)];
+        const nTop = [0, -1, 0];
+
+        const ti0 = projLookAt(Math.cos(a0) * rIn, yTop, Math.sin(a0) * rIn, cam);
+        const ti1 = projLookAt(Math.cos(a1) * rIn, yTop, Math.sin(a1) * rIn, cam);
+        const to1 = projLookAt(Math.cos(a1) * rOut, yTop, Math.sin(a1) * rOut, cam);
+        const to0 = projLookAt(Math.cos(a0) * rOut, yTop, Math.sin(a0) * rOut, cam);
+
+        const bo0 = projLookAt(Math.cos(a0) * rOut, yBot, Math.sin(a0) * rOut, cam);
+        const bo1 = projLookAt(Math.cos(a1) * rOut, yBot, Math.sin(a1) * rOut, cam);
+        const bi0 = projLookAt(Math.cos(a0) * rIn, yBot, Math.sin(a0) * rIn, cam);
+        const bi1 = projLookAt(Math.cos(a1) * rIn, yBot, Math.sin(a1) * rIn, cam);
+
+        const railH = 28;
+        const rp0 = projLookAt(Math.cos(a0) * (rOut - 2), yTop - railH, Math.sin(a0) * (rOut - 2), cam);
+        const rp1 = projLookAt(Math.cos(a1) * (rOut - 2), yTop - railH, Math.sin(a1) * (rOut - 2), cam);
+
+        const avgZ = (ti0.z + ti1.z + to1.z + to0.z) * 0.25;
+        if (avgZ < 32) continue;
+
+        const stepped = built && (i < game.lastLitStep);
+        const freshPop = built ? clamp(1 - game.stepBuildAnim[i], 0, 1) : 0;
+        const flashAmt = Math.max(game.stepLitFlash[i] || 0, freshPop);
+
+        drawList.push({
+          z: avgZ,
+          draw: () => {
+            if (isNextHolo) {
+              const pulse = 0.45 + 0.35 * Math.sin(game.time * 7 - i * 0.6);
+              ctx.save();
+              ctx.setLineDash([5, 4]);
+              drawPoly(ctx, [ti0, ti1, to1, to0], `rgba(0, 230, 118, ${(pulse * 0.30).toFixed(3)})`, `rgba(158, 255, 208, ${(pulse * 0.96).toFixed(3)})`, 1.8);
+              ctx.setLineDash([]);
+              ctx.restore();
+              return;
+            }
+
+            const topCol = flashAmt > 0.28
+              ? C.WHITE
+              : stepped
+                ? shadeRGB(130, 255, 195, nTop, viewDir, 18, 0.62, 0.32)
+                : shadeRGB(36, 236, 134, nTop, viewDir, 20, 0.52, 0.28);
+            const outCol = stepped
+              ? shadeRGB(0, 236, 124, nOut, viewDir, 16, 0.50, 0.40)
+              : shadeRGB(0, 196, 98, nOut, viewDir, 18, 0.42, 0.32);
+            const sideCol = stepped ? '#00AD56' : '#008241';
+
+            drawPoly(ctx, [ti0, to0, bo0, bi0], sideCol, 'rgba(215, 255, 235, 0.42)', 0.9);
+            drawPoly(ctx, [ti1, to1, bo1, bi1], sideCol, 'rgba(215, 255, 235, 0.42)', 0.9);
+            drawPoly(ctx, [to0, to1, bo1, bo0], outCol, 'rgba(235, 255, 245, 0.72)', 1.2);
+            ctx.save();
+            if (flashAmt > 0.05) {
+              ctx.shadowColor = C.GREEN;
+              ctx.shadowBlur = 20 * flashAmt;
+            }
+            drawPoly(ctx, [ti0, ti1, to1, to0], topCol, stepped ? C.WHITE : 'rgba(220, 255, 238, 0.85)', 1.25);
+            ctx.restore();
+
+            ctx.strokeStyle = stepped ? 'rgba(220, 255, 240, 0.98)' : 'rgba(105, 240, 174, 0.82)';
+            ctx.lineWidth = stepped ? 2.6 : 2.0;
+            ctx.beginPath(); ctx.moveTo(rp0.x, rp0.y); ctx.lineTo(rp1.x, rp1.y); ctx.stroke();
+            if (i % 2 === 0) {
+              ctx.strokeStyle = stepped ? 'rgba(158, 255, 208, 0.85)' : 'rgba(105, 240, 174, 0.58)';
+              ctx.lineWidth = 1.3;
+              ctx.beginPath(); ctx.moveTo(to0.x, to0.y); ctx.lineTo(rp0.x, rp0.y); ctx.stroke();
+            }
+          }
+        });
+      }
+
+      // 3C) Expanding Energy Ring Waves around the cylinder
+      for (const w of game.ringWaves) {
+        const a = clamp(w.life / w.maxLife, 0, 1);
+        const wPts = [];
+        for (let i = 0; i <= 28; i++) {
+          const ang = (i / 28) * Math.PI * 2;
+          wPts.push(projLookAt(Math.cos(ang) * w.r, w.y, Math.sin(ang) * w.r, cam));
+        }
+        const wc = projLookAt(0, w.y, 0, cam);
+        drawList.push({
+          z: wc.z - 16,
+          draw: () => {
+            ctx.save();
+            ctx.globalAlpha = a * 0.85;
+            ctx.strokeStyle = w.col;
+            ctx.lineWidth = 3 * a + 1;
+            ctx.beginPath();
+            wPts.forEach((p, idx) => { if (idx === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+            ctx.stroke();
+            ctx.restore();
+          }
+        });
+      }
+
+      // 3D) Climber character during READY_CLIMB & CLIMB
+      if (game.phase === 'READY_CLIMB' || game.phase === 'CLIMB') {
+        const pose = getStepPose(game.climbStepVis + 0.5);
+        const cp = projLookAt(pose.x, pose.y, pose.z, cam);
+        const isStepping = game.phase === 'CLIMB' && game.climbStepVis < game.climbFloor * STEPS_PER_MOD - 0.02;
+        const stepHop = isStepping ? Math.sin((game.climbStepVis % 1) * Math.PI) * 0.72 : Math.sin(game.climbHopT * Math.PI) * 0.35;
+        drawList.push({
+          z: cp.z - 14,
+          draw: () => {
+            drawClimber(ctx, cp.x, cp.y, clamp(cp.sc * 1.15, 0.55, 1.8), game.climbStepVis * Math.PI * 1.15, stepHop);
+          }
+        });
+      }
+
+      // 3E) Floating True-3D Gauge Cubes, Flying Core & True-3D Red ERR Shields during BUILD
+      if (game.phase === 'BUILD') {
+        for (const core of game.cores) {
+          const p = projLookAt(core.x, core.y, core.z, cam);
+          if (p.z < 36) continue;
+          const sz = clamp(core.size * p.sc, 10, 56);
+          const isHooked = game.hookedCore === core;
+          const isHover = !game.hookedCore && Math.hypot(pointer.x - p.x, pointer.y - p.y) < sz * 1.68;
+          drawList.push({
+            z: p.z - 22,
+            draw: () => {
+              draw3DPrismCore(ctx, core, cam, viewDir, isHooked, isHover);
+            }
+          });
+        }
+
+        if (game.flyingCore) {
+          const fc = game.flyingCore;
+          const p = projLookAt(fc.x, fc.y, fc.z, cam);
+          drawList.push({
+            z: p.z - 34,
+            draw: () => {
+              ctx.save();
+              ctx.shadowColor = C.GREEN;
+              ctx.shadowBlur = 24;
+              ctx.fillStyle = C.WHITE;
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, clamp(18 * p.sc, 8, 28), 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+          });
+        }
+
+        for (const sh of game.shields) {
+          const p = projLookAt(sh.x, sh.y, sh.z, cam);
+          if (p.z < 36) continue;
+          drawList.push({
+            z: p.z - 25,
+            draw: () => {
+              draw3DErrShield(ctx, sh, cam, viewDir);
+            }
+          });
+        }
+      }
+
+      // 3F) 3D Sparks
+      for (const pt of game.particles) {
+        const p = projLookAt(pt.x, pt.y, pt.z, cam);
+        if (p.z < 32) continue;
+        drawList.push({
+          z: p.z - 30,
+          draw: () => {
+            const a = clamp(pt.life / pt.maxLife, 0, 1);
+            const r = clamp(pt.sz * p.sc, 1.5, 7);
+            ctx.save();
+            ctx.globalAlpha = a;
+            ctx.fillStyle = pt.col;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        });
+      }
+
+      // Painter's algorithm sort (far -> near)
+      drawList.sort((a, b) => b.z - a.z);
+      for (const item of drawList) item.draw();
+
+      // 4) Minimal magnetic guide tether & target ring only while dragging a cube (no floating text popups)
+      if (game.phase === 'BUILD' && game.buildHoldT <= 0 && game.captured < MODULES && game.hookedCore) {
+        const nxt = getModuleAnchor(game.captured);
+        const slotCenterP = projLookAt(nxt.x, nxt.y, nxt.z, cam);
+
+        if (slotCenterP.z > 40) {
+          const hp = projLookAt(game.hookedCore.x, game.hookedCore.y, game.hookedCore.z, cam);
+          const distPx = Math.hypot(hp.x - slotCenterP.x, hp.y - slotCenterP.y);
+          const near = distPx < 130;
+          ctx.save();
+          ctx.strokeStyle = near ? C.WHITE : C.MINT;
+          ctx.lineWidth = near ? 3 : 2;
+          ctx.setLineDash([8, 6]);
+          ctx.lineDashOffset = -game.time * 48;
+          ctx.beginPath();
+          ctx.moveTo(hp.x, hp.y);
+          ctx.lineTo(slotCenterP.x, slotCenterP.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          const ringR = (near ? 44 : 52) + Math.sin(game.time * 10) * 5;
+          ctx.shadowColor = C.GREEN;
+          ctx.shadowBlur = near ? 24 : 14;
+          ctx.strokeStyle = near ? C.WHITE : C.GREEN;
+          ctx.lineWidth = near ? 3.5 : 2.5;
+          ctx.beginPath();
+          ctx.arc(slotCenterP.x, slotCenterP.y, ringR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // 5) 1st-person Grapple Launcher & Reticle during BUILD
+      if (game.phase === 'BUILD') {
+        drawLauncherAndCrosshair(ctx, cam);
+      }
+
+      // 6) Impact flash overlay
+      if (game.flashT > 0) {
+        ctx.save();
+        ctx.globalAlpha = game.flashT * 0.9;
+        ctx.fillStyle = game.flashCol;
+        ctx.fillRect(-20, -20, LW + 40, LH + 40);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // MAIN LOOP
+    // =========================================================================
+    let lastTs = 0;
+
+    function loop(ts) {
+      const dt = Math.min(0.05, lastTs ? (ts - lastTs) / 1000 : 0.016);
+      lastTs = ts;
+
+      update(dt);
+      draw();
+
+      for (const k in justPressed) justPressed[k] = false;
+      pointer.justDown = false;
+      pointer.justUp = false;
+
+      requestAnimationFrame(loop);
+    }
+
+    window.onload = function () {
+      initGame();
+      requestAnimationFrame(loop);
+    };
+  </script>
+</body>
+</html>
