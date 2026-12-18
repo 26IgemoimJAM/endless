@@ -1,0 +1,1662 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D 터널 → 슈퍼플라이트 게이지 활공 스테이지</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000000;
+      color: #ffffff;
+      font-family: "Fredoka", "Nunito", ui-rounded, "SF Pro Rounded", "Pretendard", sans-serif;
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+    }
+
+    #app {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000000;
+    }
+
+    /* 16:9 widescreen viewport */
+    #stage-wrap {
+      position: relative;
+      width: 100vw;
+      height: 56.25vw;
+      max-height: 100vh;
+      max-width: 177.78vh;
+      background: #030906;
+      overflow: hidden;
+    }
+
+    #three-mount {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    #overlay-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 12;
+    }
+
+    /* Top-left HUD */
+    #hud-left {
+      position: absolute;
+      top: 22px;
+      left: 28px;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    #hud-pct {
+      font-size: clamp(24px, 3.0vw, 40px);
+      font-weight: 900;
+      letter-spacing: -0.01em;
+      color: #ffffff;
+      line-height: 1.05;
+      text-shadow: 0 2px 18px rgba(0, 40, 24, 0.65);
+    }
+
+    #hud-mini-bar {
+      width: clamp(160px, 18vw, 240px);
+      height: 10px;
+      background: rgba(7, 24, 16, 0.78);
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      border-radius: 999px;
+      margin: 8px 0 10px;
+      overflow: hidden;
+      backdrop-filter: blur(4px);
+    }
+
+    #hud-mini-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #00c853, #00e676, #a8ffcf);
+      border-radius: 999px;
+      transition: width 0.06s linear;
+    }
+
+    #hud-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: clamp(11px, 1.05vw, 13px);
+      color: #e6fff2;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-shadow: 0 2px 10px rgba(0, 25, 14, 0.65);
+    }
+
+    #hud-badge {
+      padding: 4px 12px;
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      background: rgba(5, 26, 17, 0.68);
+      color: #69f0ae;
+      border-radius: 999px;
+      backdrop-filter: blur(4px);
+    }
+
+    /* Top-right controls */
+    #hud-right {
+      position: absolute;
+      top: 22px;
+      right: 26px;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .top-btn {
+      background: rgba(6, 22, 15, 0.78);
+      color: #d8ffe9;
+      border: 1.5px solid rgba(105, 240, 174, 0.45);
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+      transition: background 0.15s, color 0.15s, border-color 0.15s, transform 0.1s;
+    }
+
+    .top-btn:hover {
+      background: #00e676;
+      color: #03140a;
+      border-color: #00e676;
+    }
+
+    .top-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Top-center countdown timer */
+    #hud-timer {
+      position: absolute;
+      top: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 22;
+      pointer-events: none;
+      padding: 6px 20px;
+      background: rgba(5, 22, 14, 0.78);
+      border: 1.5px solid rgba(105, 240, 174, 0.48);
+      border-radius: 999px;
+      font-size: clamp(18px, 2.2vw, 28px);
+      font-weight: 900;
+      color: #ffffff;
+      letter-spacing: 0.02em;
+      backdrop-filter: blur(4px);
+      text-shadow: 0 2px 12px rgba(0, 35, 20, 0.7);
+      transition: border-color 0.15s, color 0.15s, background 0.15s, transform 0.12s;
+    }
+
+    #hud-timer.warn {
+      border-color: #ff2a54;
+      background: rgba(42, 6, 14, 0.84);
+      color: #ff6b86;
+    }
+
+    #hud-timer.penalty {
+      border-color: #ff2a54;
+      background: rgba(65, 8, 20, 0.92);
+      color: #ffffff;
+      transform: translateX(-50%) scale(1.12);
+    }
+
+    #timer-penalty-pop {
+      position: absolute;
+      top: 50%;
+      left: calc(100% + 10px);
+      transform: translateY(-50%);
+      font-size: clamp(14px, 1.4vw, 18px);
+      font-weight: 900;
+      color: #ff3b5c;
+      text-shadow: 0 0 12px rgba(255, 42, 84, 0.85);
+      opacity: 0;
+      white-space: nowrap;
+      transition: opacity 0.15s;
+    }
+
+    #hud-timer.penalty #timer-penalty-pop {
+      opacity: 1;
+    }
+
+    /* Clear / Timeout overlay */
+    #clear-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(2, 10, 6, 0.56);
+      backdrop-filter: blur(5px);
+    }
+
+    #clear-overlay.open {
+      display: flex;
+    }
+
+    #clear-card {
+      text-align: center;
+      padding: 28px 42px;
+      background: rgba(5, 20, 13, 0.94);
+      border: 2px solid #00e676;
+      border-radius: 22px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.72), 0 0 36px rgba(0, 230, 118, 0.25);
+    }
+
+    #clear-card.fail {
+      background: rgba(24, 5, 10, 0.95);
+      border-color: #ff2a54;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.78), 0 0 36px rgba(255, 42, 84, 0.30);
+    }
+
+    #clear-title {
+      font-size: clamp(24px, 2.8vw, 34px);
+      font-weight: 900;
+      color: #00e676;
+      margin-bottom: 8px;
+    }
+
+    #clear-card.fail #clear-title {
+      color: #ff3b5c;
+    }
+
+    #clear-sub {
+      font-size: 14px;
+      font-weight: 700;
+      color: #c4ebd6;
+      margin-bottom: 20px;
+    }
+
+    #replay-btn {
+      background: #00e676;
+      color: #03140a;
+      border: none;
+      border-radius: 999px;
+      padding: 10px 26px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 900;
+      cursor: pointer;
+      transition: transform 0.12s, background 0.15s;
+    }
+
+    #replay-btn:hover {
+      background: #69f0ae;
+      transform: translateY(-1px);
+    }
+
+    #clear-card.fail #replay-btn {
+      background: #ff2a54;
+      color: #ffffff;
+    }
+
+    #clear-card.fail #replay-btn:hover {
+      background: #ff5c7c;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="stage-wrap">
+      <div id="three-mount"></div>
+      <canvas id="overlay-canvas"></canvas>
+
+      <div id="hud-left">
+        <div id="hud-pct">99.45%</div>
+        <div id="hud-mini-bar"><div id="hud-mini-fill"></div></div>
+        <div id="hud-meta">
+          <span id="hud-badge">2D → 3D TUNNEL</span>
+          <span id="hud-stats">SPEED 0 · NEAR-MISS 0</span>
+        </div>
+      </div>
+
+      <div id="hud-right">
+        <button id="reset-btn" class="top-btn" type="button">RESET ↻</button>
+      </div>
+
+      <div id="hud-timer">12.0s<span id="timer-penalty-pop">SLOW</span></div>
+
+      <div id="clear-overlay">
+        <div id="clear-card">
+          <div id="clear-title">99.55% LINKED!</div>
+          <div id="clear-sub">슈퍼플라이트 협곡 돌파 &amp; 2D 게이지바 복귀 완료</div>
+          <button id="replay-btn" type="button">다시 비행 ↻</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    'use strict';
+
+    // =========================================================================
+    // CONSTANTS, DOM ELEMENTS & MATH HELPERS
+    // =========================================================================
+    const LW = 1280;
+    const LH = 720;
+    const TIME_LIMIT = 12.0;
+    const SLOW_DEBUFF_DUR = 2.3;
+
+    const mountEl = document.getElementById('three-mount');
+    const ovCanvas = document.getElementById('overlay-canvas');
+    const ovCtx = ovCanvas.getContext('2d');
+
+    const hudPct = document.getElementById('hud-pct');
+    const hudFill = document.getElementById('hud-mini-fill');
+    const hudBadge = document.getElementById('hud-badge');
+    const hudStats = document.getElementById('hud-stats');
+    const hudTimer = document.getElementById('hud-timer');
+    const resetBtn = document.getElementById('reset-btn');
+    const clearOverlay = document.getElementById('clear-overlay');
+    const clearCard = document.getElementById('clear-card');
+    const clearTitle = document.getElementById('clear-title');
+    const clearSub = document.getElementById('clear-sub');
+    const replayBtn = document.getElementById('replay-btn');
+
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+    const easeInOutCubic = (t) => {
+      t = clamp(t, 0, 1);
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    };
+
+    // =========================================================================
+    // INPUT HANDLING (MOUSE-ONLY STEERING + R RESET)
+    // =========================================================================
+    const mouse = { nx: 0, ny: 0, down: false, active: false };
+
+    window.addEventListener('keydown', (e) => {
+      SFX.unlock();
+      if (e.code === 'KeyR') resetGame();
+    });
+
+    const stageWrap = document.getElementById('stage-wrap');
+    function updatePointer(e) {
+      const rect = stageWrap.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      mouse.nx = clamp(((e.clientX - rect.left) / rect.width) * 2 - 1, -1, 1);
+      mouse.ny = clamp(((e.clientY - rect.top) / rect.height) * 2 - 1, -1, 1);
+      mouse.active = true;
+    }
+
+    window.addEventListener('pointermove', updatePointer);
+    stageWrap.addEventListener('pointerdown', (e) => {
+      SFX.unlock();
+      mouse.down = true;
+      updatePointer(e);
+    });
+    window.addEventListener('pointerup', () => {
+      mouse.down = false;
+    });
+
+    resetBtn.addEventListener('click', () => { SFX.unlock(); resetGame(); });
+    replayBtn.addEventListener('click', () => { SFX.unlock(); resetGame(); });
+
+    // =========================================================================
+    // PROCEDURAL WEB AUDIO SFX & WIND RUSH
+    // =========================================================================
+    const SFX = {
+      ctx: null,
+      windGain: null,
+      windFilter: null,
+      unlock() {
+        try {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) {
+              this.ctx = new AC();
+              const bufLen = this.ctx.sampleRate * 2;
+              const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+              const data = buf.getChannelData(0);
+              for (let i = 0; i < bufLen; i++) data[i] = Math.random() * 2 - 1;
+              const noise = this.ctx.createBufferSource();
+              noise.buffer = buf;
+              noise.loop = true;
+              const filter = this.ctx.createBiquadFilter();
+              filter.type = 'bandpass';
+              filter.frequency.value = 340;
+              filter.Q.value = 1.4;
+              const gain = this.ctx.createGain();
+              gain.gain.value = 0.0001;
+              noise.connect(filter);
+              filter.connect(gain);
+              gain.connect(this.ctx.destination);
+              noise.start();
+              this.windFilter = filter;
+              this.windGain = gain;
+            }
+          }
+          if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        } catch (_) {}
+      },
+      setWind(level, prox = 0) {
+        if (!this.ctx || !this.windGain || !this.windFilter) return;
+        const t = this.ctx.currentTime;
+        this.windGain.gain.setTargetAtTime(clamp(level * 0.065 + prox * 0.05, 0.0001, 0.14), t, 0.08);
+        this.windFilter.frequency.setTargetAtTime(280 + level * 520 + prox * 680, t, 0.08);
+      },
+      tone(freq, dur = 0.09, type = 'sine', vol = 0.09, slideTo = null) {
+        if (!this.ctx) return;
+        try {
+          const t = this.ctx.currentTime;
+          const o = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          o.type = type;
+          o.frequency.setValueAtTime(freq, t);
+          if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
+          g.gain.setValueAtTime(vol, t);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          o.connect(g);
+          g.connect(this.ctx.destination);
+          o.start(t);
+          o.stop(t + dur);
+        } catch (_) {}
+      },
+      tunnelDive() { this.tone(180, 0.42, 'triangle', 0.11, 520); },
+      burstOut() { this.tone(360, 0.32, 'sine', 0.12, 740); },
+      nearMiss(combo = 1) { this.tone(440 + Math.min(combo, 12) * 32, 0.11, 'triangle', 0.08, 720 + Math.min(combo, 12) * 38); },
+      gate() { this.tone(523.25, 0.14, 'triangle', 0.12, 880); },
+      hit() { this.tone(140, 0.24, 'sawtooth', 0.13, 52); },
+      clear() {
+        this.tone(523.25, 0.14, 'triangle', 0.11, 659.25);
+        setTimeout(() => this.tone(659.25, 0.14, 'triangle', 0.11, 783.99), 90);
+        setTimeout(() => this.tone(783.99, 0.26, 'sine', 0.13, 1046.5), 180);
+      }
+    };
+
+    // =========================================================================
+    // THREE.JS SCENE, CAMERA, LIGHTING & RESIZE
+    // =========================================================================
+    const FOG_COLOR_TUNNEL = new THREE.Color('#030906');
+    const FOG_COLOR_CANYON = new THREE.Color('#041009');
+
+    const scene = new THREE.Scene();
+    scene.background = FOG_COLOR_TUNNEL.clone();
+    scene.fog = new THREE.FogExp2(FOG_COLOR_TUNNEL.getHex(), 0.0052);
+
+    const camera = new THREE.PerspectiveCamera(68, LW / LH, 0.5, 650);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    mountEl.appendChild(renderer.domElement);
+
+    const hemiLight = new THREE.HemisphereLight('#78ffba', '#04120a', 0.95);
+    scene.add(hemiLight);
+    const dirLight = new THREE.DirectionalLight('#d6ffea', 1.15);
+    dirLight.position.set(45, 70, 50);
+    scene.add(dirLight);
+    const rimLight = new THREE.DirectionalLight('#00e676', 0.55);
+    rimLight.position.set(-55, -20, -40);
+    scene.add(rimLight);
+
+    function resizeViewport() {
+      const rect = stageWrap.getBoundingClientRect();
+      const w = Math.max(1, Math.round(rect.width));
+      const h = Math.max(1, Math.round(rect.height));
+      renderer.setSize(w, h, false);
+      renderer.domElement.style.width = '100%';
+      renderer.domElement.style.height = '100%';
+      camera.aspect = LW / LH;
+      camera.updateProjectionMatrix();
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      ovCanvas.width = Math.round(LW * dpr);
+      ovCanvas.height = Math.round(LH * dpr);
+      ovCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeViewport);
+    resizeViewport();
+
+    // =========================================================================
+    // 1) SEAMLESS ENTRY & EXIT TUNNELS (SYMMETRIC 2D BAR <-> 3D CANYON PORTALS)
+    // =========================================================================
+    const TUNNEL_LEN = 145;
+    const TUNNEL_R = 13.5;
+
+    function createTunnelGroup(isExitPortal = false) {
+      const grp = new THREE.Group();
+
+      const tGeo = new THREE.CylinderGeometry(TUNNEL_R, TUNNEL_R, TUNNEL_LEN, 32, 1, true);
+      tGeo.rotateX(Math.PI / 2);
+      const tMat = new THREE.MeshStandardMaterial({
+        color: '#05150d',
+        emissive: '#010a05',
+        roughness: 0.45,
+        metalness: 0.2,
+        side: THREE.BackSide
+      });
+      const tMesh = new THREE.Mesh(tGeo, tMat);
+      tMesh.position.z = -TUNNEL_LEN * 0.5;
+      grp.add(tMesh);
+
+      const rMat = new THREE.MeshBasicMaterial({ color: '#00e676' });
+      const rMatWhite = new THREE.MeshBasicMaterial({ color: '#e8fff3' });
+      for (let i = 0; i < 15; i++) {
+        const isPortalLip = isExitPortal ? (i === 0) : (i === 14);
+        const rGeo = new THREE.TorusGeometry(TUNNEL_R - 0.2, isPortalLip ? 0.52 : 0.16, 10, 40);
+        const rMesh = new THREE.Mesh(rGeo, isPortalLip ? rMatWhite : rMat);
+        rMesh.position.z = -i * (TUNNEL_LEN / 14);
+        grp.add(rMesh);
+      }
+
+      for (const side of [-1, 1]) {
+        const tRail = new THREE.Mesh(
+          new THREE.BoxGeometry(0.45, 2.2, TUNNEL_LEN),
+          new THREE.MeshBasicMaterial({ color: '#00e676' })
+        );
+        tRail.position.set(side * (TUNNEL_R - 0.6), 0, -TUNNEL_LEN * 0.5);
+        grp.add(tRail);
+      }
+
+      // Unmistakable central finish portal halo + pulsing approach guide rings for the Exit Tunnel
+      if (isExitPortal) {
+        const outerHalo = new THREE.Mesh(
+          new THREE.TorusGeometry(TUNNEL_R + 2.4, 0.72, 12, 48),
+          new THREE.MeshBasicMaterial({ color: '#00e676' })
+        );
+        outerHalo.position.z = 0.8;
+        grp.add(outerHalo);
+
+        const coreDisc = new THREE.Mesh(
+          new THREE.CircleGeometry(TUNNEL_R - 0.3, 36),
+          new THREE.MeshBasicMaterial({ color: '#69f0ae', transparent: true, opacity: 0.16, side: THREE.DoubleSide })
+        );
+        coreDisc.position.z = 0.2;
+        grp.add(coreDisc);
+
+        grp.userData.guideRings = [];
+        for (let g = 1; g <= 3; g++) {
+          const gRing = new THREE.Mesh(
+            new THREE.TorusGeometry(TUNNEL_R + g * 2.1, 0.28, 10, 40),
+            new THREE.MeshBasicMaterial({ color: g === 1 ? '#ffffff' : '#69f0ae', transparent: true, opacity: 0.75 - g * 0.16 })
+          );
+          gRing.position.z = g * 22;
+          grp.add(gRing);
+          grp.userData.guideRings.push(gRing);
+        }
+      }
+
+      return grp;
+    }
+
+    const tunnelGroup = createTunnelGroup(false);
+    scene.add(tunnelGroup);
+
+    const exitTunnelGroup = createTunnelGroup(true);
+    exitTunnelGroup.visible = false;
+    scene.add(exitTunnelGroup);
+
+    // =========================================================================
+    // 2) WINGSUIT PLAYER MESH + DUAL DYNAMIC EMERALD GAUGE RIBBON TRAILS
+    // =========================================================================
+    const playerGroup = new THREE.Group();
+    scene.add(playerGroup);
+
+    function buildWingsuitMesh() {
+      const g = new THREE.Group();
+      const suitMat = new THREE.MeshStandardMaterial({ color: '#101c17', roughness: 0.42, metalness: 0.25, flatShading: true });
+      const glowMat = new THREE.MeshBasicMaterial({ color: '#00e676' });
+      const whiteMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+
+      // Torso (diving forward along -Z)
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 1.55), suitMat);
+      g.add(torso);
+
+      // Helmet / Head
+      const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.30, 1), suitMat);
+      head.position.set(0, 0.06, -0.96);
+      g.add(head);
+
+      // Glowing emerald visor
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.18), glowMat);
+      visor.position.set(0, 0.08, -1.16);
+      g.add(visor);
+
+      // Swept-back aerodynamic wingsuit membranes (left & right)
+      const wingShape = new THREE.BufferGeometry();
+      const wingVerts = new Float32Array([
+        // Right wing
+        0.32, 0.02, -0.62,   2.15, -0.06, 0.42,   0.32, 0.0, 0.95,
+        // Left wing
+       -0.32, 0.02, -0.62,  -0.32, 0.0, 0.95,    -2.15, -0.06, 0.42,
+        // Leg web
+       -0.46, -0.02, 0.72,   0.46, -0.02, 0.72,   0.0, -0.02, 1.65
+      ]);
+      wingShape.setAttribute('position', new THREE.BufferAttribute(wingVerts, 3));
+      wingShape.computeVertexNormals();
+      const wingMat = new THREE.MeshStandardMaterial({
+        color: '#1b382b',
+        emissive: '#042617',
+        roughness: 0.5,
+        side: THREE.DoubleSide,
+        flatShading: true
+      });
+      const wings = new THREE.Mesh(wingShape, wingMat);
+      g.add(wings);
+
+      // Glowing emerald leading-edge trim strips on wings
+      const trimGeo = new THREE.BoxGeometry(0.11, 0.07, 2.05);
+      const trimR = new THREE.Mesh(trimGeo, glowMat);
+      trimR.position.set(1.22, -0.02, -0.08);
+      trimR.rotation.y = -1.04;
+      g.add(trimR);
+
+      const trimL = new THREE.Mesh(trimGeo, glowMat);
+      trimL.position.set(-1.22, -0.02, -0.08);
+      trimL.rotation.y = 1.04;
+      g.add(trimL);
+
+      // Spine gauge core light
+      const spine = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 0.95), whiteMat);
+      spine.position.set(0, 0.19, 0.05);
+      g.add(spine);
+
+      // Legs
+      const legGeo = new THREE.BoxGeometry(0.24, 0.22, 0.95);
+      const legL = new THREE.Mesh(legGeo, suitMat);
+      legL.position.set(-0.24, -0.03, 1.18);
+      legL.rotation.y = 0.08;
+      g.add(legL);
+      const legR = new THREE.Mesh(legGeo, suitMat);
+      legR.position.set(0.24, -0.03, 1.18);
+      legR.rotation.y = -0.08;
+      g.add(legR);
+
+      return g;
+    }
+
+    const wingsuit = buildWingsuitMesh();
+    playerGroup.add(wingsuit);
+
+    // Dynamic wingtip ribbon trails (shows continuous emerald gauge streaming behind!)
+    const TRAIL_SEGS = 34;
+    function createRibbonTrail() {
+      const geo = new THREE.BufferGeometry();
+      const positions = new Float32Array(TRAIL_SEGS * 2 * 3);
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const indices = [];
+      for (let i = 0; i < TRAIL_SEGS - 1; i++) {
+        const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+        indices.push(a, b, c, b, d, c);
+      }
+      geo.setIndex(indices);
+      const mat = new THREE.MeshBasicMaterial({
+        color: '#00e676',
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.frustumCulled = false;
+      scene.add(mesh);
+      return {
+        mesh,
+        mat,
+        pts: Array.from({ length: TRAIL_SEGS }, () => new THREE.Vector3(0, 0, 0))
+      };
+    }
+
+    const trailL = createRibbonTrail();
+    const trailR = createRibbonTrail();
+
+    function resetTrails(pos) {
+      for (let i = 0; i < TRAIL_SEGS; i++) {
+        trailL.pts[i].copy(pos);
+        trailR.pts[i].copy(pos);
+      }
+    }
+
+    const _tipL = new THREE.Vector3();
+    const _tipR = new THREE.Vector3();
+    function updateTrails(proxAmt, slowAmt = 0) {
+      _tipL.set(-2.08, -0.05, 0.42).applyMatrix4(wingsuit.matrixWorld);
+      _tipR.set(2.08, -0.05, 0.42).applyMatrix4(wingsuit.matrixWorld);
+
+      for (let i = TRAIL_SEGS - 1; i > 0; i--) {
+        trailL.pts[i].copy(trailL.pts[i - 1]);
+        trailR.pts[i].copy(trailR.pts[i - 1]);
+      }
+      trailL.pts[0].copy(_tipL);
+      trailR.pts[0].copy(_tipR);
+
+      const baseW = (0.22 + proxAmt * 0.34) * (1 - slowAmt * 0.35);
+      [trailL, trailR].forEach((tr) => {
+        const arr = tr.mesh.geometry.attributes.position.array;
+        for (let i = 0; i < TRAIL_SEGS; i++) {
+          const t = 1 - i / (TRAIL_SEGS - 1);
+          const halfW = baseW * t;
+          const p = tr.pts[i];
+          const idx = i * 6;
+          arr[idx] = p.x - halfW;
+          arr[idx + 1] = p.y;
+          arr[idx + 2] = p.z;
+          arr[idx + 3] = p.x + halfW;
+          arr[idx + 4] = p.y;
+          arr[idx + 5] = p.z;
+        }
+        tr.mesh.geometry.attributes.position.needsUpdate = true;
+        tr.mat.color.set(slowAmt > 0.05 ? '#ff4d6d' : (proxAmt > 0.25 ? '#9cffcc' : '#00e676'));
+        tr.mat.opacity = slowAmt > 0.05 ? 0.55 : (0.58 + proxAmt * 0.36);
+      });
+    }
+
+    // =========================================================================
+    // 3) OBSIDIAN-EMERALD CANYON, CRIMSON ERR OBSTACLES & TWIN SIDE GAUGE BARS
+    // =========================================================================
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+
+    // Strict bounded flight corridor constants so player always stays cleanly inside the canyon
+    const BOUNDS_X = 20.5;
+    const BOUNDS_Y = 16.5;
+
+    // Twin giant 3D Loading Gauge Bars advancing TOGETHER with the player's wingsuit!
+    const sideGaugeGroup = new THREE.Group();
+    scene.add(sideGaugeGroup);
+
+    const SIDE_GAUGE_X = 27.5;
+    const SIDE_GAUGE_LEN = 280;
+    const sideGauges = [];
+
+    for (const side of [-1, 1]) {
+      const g = new THREE.Group();
+      g.position.set(side * SIDE_GAUGE_X, 0, 0);
+
+      // Dark obsidian gauge track housing
+      const trackMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.8, 8.6, SIDE_GAUGE_LEN),
+        new THREE.MeshLambertMaterial({ color: '#07140d' })
+      );
+      g.add(trackMesh);
+
+      // Top & bottom crisp emerald frame rails
+      const railGeo = new THREE.BoxGeometry(2.3, 0.5, SIDE_GAUGE_LEN);
+      const railMat = new THREE.MeshBasicMaterial({ color: '#1d5e3b' });
+      const topRail = new THREE.Mesh(railGeo, railMat);
+      topRail.position.y = 4.45;
+      const botRail = new THREE.Mesh(railGeo, railMat);
+      botRail.position.y = -4.45;
+      g.add(topRail, botRail);
+
+      // Live glowing emerald fill core (trails from behind the camera right up to the wingsuit!)
+      const fillGeo = new THREE.BoxGeometry(2.15, 6.4, 1);
+      const fillMat = new THREE.MeshBasicMaterial({ color: '#00e676' });
+      const fillMesh = new THREE.Mesh(fillGeo, fillMat);
+      g.add(fillMesh);
+
+      // Bright white glowing frontier beacon locked to the wingsuit's exact Z position!
+      const tipMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(3.0, 8.2, 1.6),
+        new THREE.MeshBasicMaterial({ color: '#ffffff' })
+      );
+      g.add(tipMesh);
+
+      sideGaugeGroup.add(g);
+      sideGauges.push({ group: g, fillMesh, fillMat, tipMesh });
+    }
+
+    // Subtle top & bottom corridor boundary guide rails so the flight envelope feels grounded & readable
+    const boundRailGeo = new THREE.BoxGeometry(0.4, 0.4, SIDE_GAUGE_LEN);
+    const boundRailMat = new THREE.MeshBasicMaterial({ color: '#14472c', transparent: true, opacity: 0.65 });
+    for (const sx of [-BOUNDS_X - 2.5, BOUNDS_X + 2.5]) {
+      for (const sy of [-BOUNDS_Y - 3.5, BOUNDS_Y + 3.5]) {
+        const bRail = new THREE.Mesh(boundRailGeo, boundRailMat);
+        bRail.position.set(sx, sy, 0);
+        sideGaugeGroup.add(bRail);
+      }
+    }
+
+    function updateSideGauges(pz, proxAmt) {
+      // Housing spans from world (pz + 50) behind camera to (pz - 230) far ahead
+      const trackCenterZ = pz - 90;
+      const backLocalZ = SIDE_GAUGE_LEN * 0.5; // +140 (world pz + 50)
+      const shipLocalZ = 90;                   // Exact wingsuit Z in local coordinates (world pz)
+      const fillLen = backLocalZ - shipLocalZ; // 50 units: fills strictly up to the wingsuit, never ahead!
+      const fillCenterLocalZ = (backLocalZ + shipLocalZ) * 0.5;
+
+      sideGaugeGroup.position.z = trackCenterZ;
+      for (const sg of sideGauges) {
+        sg.fillMesh.scale.z = Math.max(2, fillLen);
+        sg.fillMesh.position.z = fillCenterLocalZ;
+        sg.fillMat.color.set(proxAmt > 0.25 ? '#69f0ae' : '#00e676');
+        sg.tipMesh.position.z = shipLocalZ;
+      }
+    }
+
+    // Cohesive main-game materials: obsidian canyon architecture + crimson ERR hazard blocks
+    const wallMats = [
+      new THREE.MeshLambertMaterial({ color: '#07140d', flatShading: true }),
+      new THREE.MeshLambertMaterial({ color: '#0b1e14', flatShading: true }),
+      new THREE.MeshLambertMaterial({ color: '#10291c', flatShading: true })
+    ];
+    const errBodyMat = new THREE.MeshLambertMaterial({ color: '#1c060c', flatShading: true });
+    const errEdgeMat = new THREE.LineBasicMaterial({ color: '#ff2a54' });
+    const wallEdgeMat = new THREE.LineBasicMaterial({ color: '#1a5736' });
+    const accentMat = new THREE.MeshBasicMaterial({ color: '#00e676' });
+    const errGlowMat = new THREE.MeshBasicMaterial({ color: '#ff2a54' });
+    const gateMat = new THREE.MeshBasicMaterial({ color: '#00e676' });
+    const gateInnerMat = new THREE.MeshBasicMaterial({ color: '#69f0ae', transparent: true, opacity: 0.22, side: THREE.DoubleSide });
+
+    const CHUNK_LEN = 76;
+    const NUM_CHUNKS = 9;
+    const chunks = [];
+
+    function populateChunk(chunk, zStart) {
+      // Clear previous meshes
+      while (chunk.group.children.length) {
+        const ch = chunk.group.children.pop();
+        if (ch.geometry) ch.geometry.dispose();
+      }
+      chunk.boxes = [];
+      chunk.movers = [];
+      chunk.gate = null;
+      chunk.zStart = zStart;
+      chunk.group.visible = true;
+
+      function addBlock(cx, cy, cz, w, h, d, isHazard = false, matIdx = 0, moveCfg = null) {
+        const geo = new THREE.BoxGeometry(w, h, d);
+        const mesh = new THREE.Mesh(geo, isHazard ? errBodyMat : wallMats[matIdx % wallMats.length]);
+        const edges = new THREE.EdgesGeometry(geo);
+        const line = new THREE.LineSegments(edges, isHazard ? errEdgeMat : wallEdgeMat);
+        const trim = new THREE.Mesh(
+          new THREE.BoxGeometry(w + 0.3, 0.7, d + 0.3),
+          isHazard ? errGlowMat : accentMat
+        );
+        trim.position.y = isHazard ? 0 : h * 0.5 - 1.4;
+
+        const blockGroup = new THREE.Group();
+        blockGroup.position.set(cx, cy, cz);
+        blockGroup.add(mesh, line, trim);
+        chunk.group.add(blockGroup);
+
+        const box = {
+          minX: cx - w * 0.5, maxX: cx + w * 0.5,
+          minY: cy - h * 0.5, maxY: cy + h * 0.5,
+          minZ: zStart + cz - d * 0.5, maxZ: zStart + cz + d * 0.5
+        };
+        chunk.boxes.push(box);
+
+        if (moveCfg) {
+          chunk.movers.push({
+            obj: blockGroup,
+            box,
+            baseX: cx,
+            baseY: cy,
+            w,
+            h,
+            axis: moveCfg.axis,
+            amp: moveCfg.amp,
+            spd: moveCfg.spd,
+            phase: moveCfg.phase
+          });
+        }
+      }
+
+      // 1) Sleek obsidian outer canyon walls framing the twin side gauge bars
+      for (let side of [-1, 1]) {
+        const wallX = side * (41 + Math.random() * 5);
+        const wallW = 18 + Math.random() * 8;
+        const wallH = 110 + Math.random() * 30;
+        addBlock(wallX, 0, -CHUNK_LEN * 0.5, wallW, wallH, CHUNK_LEN + 2, false, side === -1 ? 0 : 1);
+
+        // Stepped obsidian ledges along the outer corridor edge
+        for (let l = 0; l < 2; l++) {
+          const lz = -20 - l * 38 - Math.random() * 10;
+          const lw = 8 + Math.random() * 5;
+          const lh = 11 + Math.random() * 12;
+          const ld = 14 + Math.random() * 10;
+          const lx = side * (29.5 - Math.random() * 2.5);
+          const ly = (l === 0 ? 13 : -13) + (Math.random() - 0.5) * 6;
+          addBlock(lx, ly, lz, lw, lh, ld, false, 2);
+        }
+      }
+
+      // Subtle dark obsidian ceiling & floor slabs framing the vertical flight boundary
+      addBlock(0, 31, -CHUNK_LEN * 0.5, 68, 16, CHUNK_LEN + 2, false, 0);
+      addBlock(0, -31, -CHUNK_LEN * 0.5, 68, 16, CHUNK_LEN + 2, false, 0);
+
+      // 2) Harder Crimson ERR hazard formations (slalom pillars, moving beams, keyhole frames & crossbars)
+      const pattern = Math.random();
+      let gateX = (Math.random() - 0.5) * 20;
+      let gateY = (Math.random() - 0.5) * 14;
+
+      if (pattern < 0.24) {
+        // Staggered dual Crimson ERR Monolith Spires (sharp S-slalom!)
+        const p1x = (Math.random() < 0.5 ? -1 : 1) * (4.5 + Math.random() * 6.5);
+        const p2x = -p1x;
+        addBlock(p1x, 0, -CHUNK_LEN * 0.28, 9.5, 48, 9.0, true);
+        addBlock(p2x, 0, -CHUNK_LEN * 0.68, 9.5, 48, 9.0, true);
+        gateX = clamp(-p2x * 0.85, -14, 14);
+        gateY = (Math.random() - 0.5) * 12;
+      } else if (pattern < 0.48) {
+        // Dynamic Moving Horizontal Crimson ERR Sweeper Beam!
+        const startY = (Math.random() - 0.5) * 6;
+        addBlock(0, startY, -CHUNK_LEN * 0.46, 52, 7.8, 9.0, true, 0, {
+          axis: 'y',
+          amp: 9.2,
+          spd: 3.0 + Math.random() * 1.1,
+          phase: Math.random() * Math.PI * 2
+        });
+        // Extra offset side pillar behind the sweeper
+        const sx = (Math.random() < 0.5 ? -1 : 1) * 11;
+        addBlock(sx, 0, -CHUNK_LEN * 0.78, 9, 48, 8.5, true);
+        gateX = -sx * 0.82;
+        gateY = (Math.random() - 0.5) * 10;
+      } else if (pattern < 0.72) {
+        // Keyhole / Cross-Frame ERR Gate: tighter glowing opening to thread through!
+        const holeX = (Math.random() - 0.5) * 15;
+        const holeY = (Math.random() - 0.5) * 11;
+        const gapHalfX = 7.2;
+        const gapHalfY = 6.4;
+        addBlock(holeX - gapHalfX - 14, 0, -CHUNK_LEN * 0.50, 28, 48, 9.5, true);
+        addBlock(holeX + gapHalfX + 14, 0, -CHUNK_LEN * 0.50, 28, 48, 9.5, true);
+        addBlock(holeX, holeY + gapHalfY + 12, -CHUNK_LEN * 0.50, gapHalfX * 2 + 2, 24, 9.5, true);
+        addBlock(holeX, holeY - gapHalfY - 12, -CHUNK_LEN * 0.50, gapHalfX * 2 + 2, 24, 9.5, true);
+        gateX = holeX;
+        gateY = holeY;
+      } else {
+        // Fast Sliding Vertical ERR Gate Pillar + Horizontal Beam combo
+        addBlock(0, 0, -CHUNK_LEN * 0.40, 9.8, 48, 9.0, true, 0, {
+          axis: 'x',
+          amp: 13.5,
+          spd: 3.1 + Math.random() * 1.1,
+          phase: Math.random() * Math.PI * 2
+        });
+        const by = (Math.random() < 0.5 ? 1 : -1) * (4.5 + Math.random() * 5.5);
+        addBlock(0, by, -CHUNK_LEN * 0.74, 52, 7.8, 9.0, true);
+        gateX = (Math.random() - 0.5) * 14;
+        gateY = clamp(by > 0 ? by - 11.2 : by + 11.2, -13, 13);
+      }
+
+      // 3) Glowing Emerald Gauge Ring Gate (smaller & tighter for higher skill reward!)
+      const gGroup = new THREE.Group();
+      const torus = new THREE.Mesh(new THREE.TorusGeometry(5.2, 0.38, 10, 32), gateMat);
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(4.8, 24), gateInnerMat);
+      gGroup.add(torus);
+      gGroup.add(disc);
+      gGroup.position.set(gateX, gateY, -CHUNK_LEN * 0.84);
+      chunk.group.add(gGroup);
+
+      chunk.gate = {
+        mesh: gGroup,
+        x: gateX,
+        y: gateY,
+        z: zStart - CHUNK_LEN * 0.84,
+        r: 5.8,
+        passed: false
+      };
+
+      chunk.group.position.z = zStart;
+    }
+
+    function initCanyon() {
+      for (const ch of chunks) {
+        worldGroup.remove(ch.group);
+      }
+      chunks.length = 0;
+
+      // Start canyon immediately beyond the open tunnel mouth (-TUNNEL_LEN)
+      for (let i = 0; i < NUM_CHUNKS; i++) {
+        const ch = { group: new THREE.Group(), boxes: [], movers: [], gate: null, zStart: 0 };
+        worldGroup.add(ch.group);
+        populateChunk(ch, -TUNNEL_LEN - 12 - i * CHUNK_LEN);
+        chunks.push(ch);
+      }
+    }
+
+    // Floating atmospheric emerald data-wind motes
+    const WIND_COUNT = 160;
+    const windGeo = new THREE.BufferGeometry();
+    const windPos = new Float32Array(WIND_COUNT * 3);
+    for (let i = 0; i < WIND_COUNT; i++) {
+      windPos[i * 3] = (Math.random() - 0.5) * 110;
+      windPos[i * 3 + 1] = (Math.random() - 0.5) * 76;
+      windPos[i * 3 + 2] = -Math.random() * 220;
+    }
+    windGeo.setAttribute('position', new THREE.BufferAttribute(windPos, 3));
+    const windPts = new THREE.Points(
+      windGeo,
+      new THREE.PointsMaterial({ color: '#69f0ae', size: 0.42, transparent: true, opacity: 0.65 })
+    );
+    scene.add(windPts);
+
+    // =========================================================================
+    // GAME STATE MACHINE: BAR_2D -> TUNNEL_DIVE -> FLIGHT -> EXIT_TUNNEL -> BAR_CLOSE -> DONE
+    // =========================================================================
+    const game = {
+      phase: 'BAR_2D',
+      phaseT: 0,
+      time: 0,
+      timeLeft: TIME_LIMIT,
+      slowDebuffT: 0,
+      prog: 0,       // 0..1 (99.45% -> 99.55%)
+      visProg: 0,
+      px: 0,
+      py: 0,
+      pz: -10,
+      vx: 0,
+      vy: 0,
+      speed: 58,
+      roll: 0,
+      pitch: 0,
+      proxAmt: 0,    // 0..1 proximity boost glow
+      proxCombo: 0,
+      proxScore: 0,
+      proxSfxCd: 0,
+      invuln: 0,
+      shakeT: 0,
+      burstFlash: 0,
+      hitFlash: 0,
+      exitSpawned: false,
+      exitStartZ: 0,
+      exitStartX: 0,
+      exitStartY: 0,
+      exitTunnelZ: 0
+    };
+
+    function resetGame() {
+      game.phase = 'BAR_2D';
+      game.phaseT = 0;
+      game.timeLeft = TIME_LIMIT;
+      game.slowDebuffT = 0;
+      game.prog = 0;
+      game.visProg = 0;
+      game.px = 0;
+      game.py = 0;
+      game.pz = -8;
+      game.vx = 0;
+      game.vy = 0;
+      game.speed = 96;
+      game.roll = 0;
+      game.pitch = 0;
+      game.proxAmt = 0;
+      game.proxCombo = 0;
+      game.proxScore = 0;
+      game.proxSfxCd = 0;
+      game.invuln = 0;
+      game.shakeT = 0;
+      game.burstFlash = 0;
+      game.hitFlash = 0;
+      game.exitSpawned = false;
+      game.exitStartZ = 0;
+      game.exitStartX = 0;
+      game.exitStartY = 0;
+      game.exitTunnelZ = 0;
+
+      scene.background.copy(FOG_COLOR_TUNNEL);
+      scene.fog.color.copy(FOG_COLOR_TUNNEL);
+      scene.fog.density = 0.0052;
+
+      tunnelGroup.visible = true;
+      exitTunnelGroup.visible = false;
+      worldGroup.visible = true;      // Canyon is already visible through the open tunnel exit!
+      sideGaugeGroup.visible = true;  // Twin side gauges are ready right outside the tunnel!
+      playerGroup.visible = false;
+      trailL.mesh.visible = false;
+      trailR.mesh.visible = false;
+
+      initCanyon();
+      updateSideGauges(-TUNNEL_LEN - 10, 0);
+      clearOverlay.classList.remove('open');
+      clearCard.classList.remove('fail');
+      clearTitle.textContent = '99.55% LINKED!';
+      replayBtn.textContent = '다시 비행 ↻';
+      updateHUD();
+    }
+
+    function updateHUD() {
+      const pct = 99.45 + game.visProg * 0.10;
+      hudPct.textContent = `${pct.toFixed(2)}%`;
+      hudFill.style.width = `${clamp(game.visProg, 0, 1) * 100}%`;
+
+      // Update countdown timer badge
+      hudTimer.firstChild.nodeValue = `${Math.max(0, game.timeLeft).toFixed(1)}s`;
+      hudTimer.classList.toggle('warn', game.timeLeft <= 3.5 && (game.phase === 'FLIGHT' || game.phase === 'TIME_OVER'));
+      hudTimer.classList.toggle('penalty', game.slowDebuffT > 0 && game.phase === 'FLIGHT');
+
+      if (game.phase === 'BAR_2D' || game.phase === 'TUNNEL_DIVE') {
+        hudBadge.textContent = '2D → 3D TUNNEL DIVE';
+        hudStats.textContent = 'ENTERING SUPERFLIGHT CANYON...';
+      } else if (game.phase === 'FLIGHT') {
+        hudBadge.textContent = '3D · SUPERFLIGHT GLIDE';
+        hudStats.textContent = `SPEED ${Math.round(game.speed * 3.2)} · NEAR-MISS ${game.proxScore}`;
+      } else if (game.phase === 'TIME_OVER') {
+        hudBadge.textContent = 'TIME OVER';
+        hudStats.textContent = `NEAR-MISS ${game.proxScore}`;
+      } else if (game.phase === 'EXIT_TUNNEL') {
+        hudBadge.textContent = '3D TUNNEL → 2D BAR';
+        hudStats.textContent = `99.55% · ENTERING EXIT TUNNEL...`;
+      } else {
+        hudBadge.textContent = '2D · LOADING BAR RESTORED';
+        hudStats.textContent = `99.55% · NEAR-MISS ${game.proxScore}`;
+      }
+    }
+
+    // =========================================================================
+    // DISTANCE FROM POINT TO AABB (FOR SUPERFLIGHT PROXIMITY & COLLISION)
+    // =========================================================================
+    function distPointToBox(px, py, pz, b) {
+      const dx = Math.max(b.minX - px, 0, px - b.maxX);
+      const dy = Math.max(b.minY - py, 0, py - b.maxY);
+      const dz = Math.max(b.minZ - pz, 0, pz - b.maxZ);
+      return Math.hypot(dx, dy, dz);
+    }
+
+    // =========================================================================
+    // UPDATE LOOP
+    // =========================================================================
+    function update(dt) {
+      game.time += dt;
+      game.phaseT += dt;
+      game.visProg = lerp(game.visProg, game.prog, Math.min(1, dt * 8));
+
+      if (game.invuln > 0) game.invuln = Math.max(0, game.invuln - dt);
+      if (game.shakeT > 0) game.shakeT = Math.max(0, game.shakeT - dt);
+      if (game.burstFlash > 0) game.burstFlash = Math.max(0, game.burstFlash - dt * 1.45);
+      if (game.hitFlash > 0) game.hitFlash = Math.max(0, game.hitFlash - dt * 2.4);
+      if (game.proxSfxCd > 0) game.proxSfxCd = Math.max(0, game.proxSfxCd - dt);
+      if (game.slowDebuffT > 0) game.slowDebuffT = Math.max(0, game.slowDebuffT - dt);
+      // -----------------------------------------------------------------------
+      // PHASE 0: 2D LOADING BAR (0.85s) -> Smoothly opens into the 3D Tunnel
+      // -----------------------------------------------------------------------
+      if (game.phase === 'BAR_2D') {
+        const k = clamp(game.phaseT / 0.85, 0, 1);
+        const e = easeInOutCubic(k);
+        SFX.setWind(k * 0.25, 0);
+        // Camera already begins gliding gently into the tunnel mouth as the 2D bar opens
+        camera.position.set(0, 0, lerp(-2, -16, e));
+        camera.lookAt(0, 0, -160);
+        camera.fov = lerp(64, 70, e);
+        camera.updateProjectionMatrix();
+        updateSideGauges(-TUNNEL_LEN - 10, 0);
+        if (k >= 1) {
+          game.phase = 'TUNNEL_DIVE';
+          game.phaseT = 0;
+          playerGroup.visible = true;
+          trailL.mesh.visible = true;
+          trailR.mesh.visible = true;
+          SFX.tunnelDive();
+          updateHUD();
+        }
+        return;
+      }
+
+      // -----------------------------------------------------------------------
+      // PHASE 1: 3D TUNNEL DIVE (1.40s) -> Glides seamlessly out into the Canyon
+      // -----------------------------------------------------------------------
+      if (game.phase === 'TUNNEL_DIVE') {
+        const k = clamp(game.phaseT / 1.40, 0, 1);
+        const e = easeInOutCubic(k);
+        const camZ = lerp(-16, -TUNNEL_LEN + 2, e);
+        camera.position.set(Math.sin(k * Math.PI * 2) * 0.35, lerp(0, 2.4, e), camZ);
+        camera.lookAt(0, lerp(0, 1.2, e), camZ - 70);
+        camera.fov = lerp(70, 82, e);
+        camera.updateProjectionMatrix();
+
+        // Wingsuit smoothly glides into view ahead of the camera before exiting the tunnel!
+        const suitRise = easeOutCubic(clamp((k - 0.30) / 0.70, 0, 1));
+        playerGroup.position.set(0, lerp(-7.5, 0.5, suitRise), camZ - 9.8);
+        wingsuit.rotation.set(lerp(0.25, 0, suitRise), 0, 0);
+        playerGroup.updateMatrixWorld(true);
+        if (k < 0.32) resetTrails(playerGroup.position);
+        else updateTrails(0.25);
+
+        // Subtle atmospheric shift into the dark obsidian-emerald canyon
+        scene.background.lerpColors(FOG_COLOR_TUNNEL, FOG_COLOR_CANYON, e);
+        scene.fog.color.lerpColors(FOG_COLOR_TUNNEL, FOG_COLOR_CANYON, e);
+        scene.fog.density = lerp(0.0052, 0.0046, e);
+        updateSideGauges(playerGroup.position.z, 0);
+
+        SFX.setWind(0.25 + k * 0.55, 0);
+
+        if (k >= 1) {
+          game.phase = 'FLIGHT';
+          game.phaseT = 0;
+          game.px = 0;
+          game.py = 0.5;
+          game.pz = camZ - 9.8;
+          game.vx = 0;
+          game.vy = 0;
+          game.speed = 96;
+          game.burstFlash = 0.55;
+
+          // Keep tunnelGroup visible behind the player so there is ZERO pop/cut!
+          SFX.burstOut();
+          updateHUD();
+        }
+        return;
+      }
+
+      // -----------------------------------------------------------------------
+      // PHASE 2: SUPERFLIGHT 3D WINGSUIT CANYON FLIGHT (MOUSE-ONLY & BOUNDED)
+      // -----------------------------------------------------------------------
+      if (game.phase === 'FLIGHT') {
+        game.timeLeft = Math.max(0, game.timeLeft - dt);
+
+        // Hide entry tunnel only once safely far behind the camera
+        if (tunnelGroup.visible && game.pz < -TUNNEL_LEN - 140) {
+          tunnelGroup.visible = false;
+        }
+
+        // Spawn the unmistakable central Exit Tunnel ahead once progress crosses 84%
+        if (!game.exitSpawned && game.prog >= 0.84) {
+          game.exitSpawned = true;
+          game.exitTunnelZ = game.pz - 210;
+          exitTunnelGroup.position.set(0, 0, game.exitTunnelZ);
+          exitTunnelGroup.visible = true;
+
+          // Clear obstacles near/past the exit portal so the central finish tunnel stands out unmistakably
+          for (const ch of chunks) {
+            if (ch.zStart - CHUNK_LEN < game.exitTunnelZ + 55) {
+              ch.group.visible = false;
+              ch.boxes = [];
+              ch.movers = [];
+              ch.gate = null;
+            }
+          }
+          SFX.burstOut();
+        }
+
+        // Mouse-only steering mapped to the bounded flight corridor, with smooth center alignment into the Exit Tunnel!
+        let targetPx = mouse.active ? clamp(mouse.nx * (BOUNDS_X * 1.06), -BOUNDS_X, BOUNDS_X) : 0;
+        let targetPy = mouse.active ? clamp(-mouse.ny * (BOUNDS_Y * 1.06), -BOUNDS_Y, BOUNDS_Y) : 0;
+
+        if (game.exitSpawned) {
+          const distToExit = Math.max(0, game.pz - game.exitTunnelZ);
+          // Progressive magnetic centering as the wingsuit approaches the central exit portal
+          const centerPull = easeInOutCubic(clamp(1 - distToExit / 170, 0, 1));
+          targetPx = lerp(targetPx, 0, centerPull);
+          targetPy = lerp(targetPy, 0, centerPull);
+
+          // Pulse approach beacon rings on the central exit tunnel
+          const gRings = exitTunnelGroup.userData.guideRings || [];
+          for (let i = 0; i < gRings.length; i++) {
+            const pulse = 1 + Math.sin(game.time * 7 - i * 1.1) * 0.06;
+            gRings[i].scale.set(pulse, pulse, 1);
+          }
+        }
+
+        const prevX = game.px;
+        const prevY = game.py;
+        const steerSmooth = Math.min(1, dt * 7.6);
+        game.px = clamp(lerp(game.px, targetPx, steerSmooth), -BOUNDS_X, BOUNDS_X);
+        game.py = clamp(lerp(game.py, targetPy, steerSmooth), -BOUNDS_Y, BOUNDS_Y);
+
+        const instVx = (game.px - prevX) / Math.max(0.001, dt);
+        const instVy = (game.py - prevY) / Math.max(0.001, dt);
+        game.vx = lerp(game.vx, instVx, Math.min(1, dt * 10));
+        game.vy = lerp(game.vy, instVy, Math.min(1, dt * 10));
+
+        // High-intensity base speed + proximity turbo, heavily damped while slowdown debuff is active
+        const slowAmt = clamp(game.slowDebuffT / 0.65, 0, 1);
+        const diveBonus = clamp(-game.vy * 0.35, -8, 18);
+        const normalSpeed = 96 + diveBonus + game.proxAmt * 42;
+        const debuffedSpeed = 26 + diveBonus * 0.2;
+        const targetSpeed = lerp(normalSpeed, debuffedSpeed, slowAmt);
+        game.speed = lerp(game.speed, targetSpeed, Math.min(1, dt * (slowAmt > 0 ? 8.0 : 4.5)));
+        game.pz -= game.speed * dt;
+
+        // Smooth wingsuit banking & pitch attitude
+        game.roll = lerp(game.roll, -game.vx * 0.022, Math.min(1, dt * 8));
+        game.pitch = lerp(game.pitch, game.vy * 0.016, Math.min(1, dt * 8));
+
+        playerGroup.position.set(game.px, game.py, game.pz);
+        wingsuit.rotation.set(game.pitch, -game.vx * 0.006, game.roll);
+        playerGroup.updateMatrixWorld(true);
+        updateTrails(game.proxAmt, slowAmt);
+        updateSideGauges(game.pz, game.proxAmt);
+
+        // Recycle canyon chunks behind the player until the Exit Tunnel spawns
+        if (!game.exitSpawned) {
+          let furthestZ = Infinity;
+          for (const ch of chunks) {
+            if (ch.zStart < furthestZ) furthestZ = ch.zStart;
+          }
+          for (const ch of chunks) {
+            if (ch.zStart - CHUNK_LEN > game.pz + 45) {
+              furthestZ -= CHUNK_LEN;
+              populateChunk(ch, furthestZ);
+            }
+          }
+        }
+
+        // Update moving ERR hazards & compute closest distance for Proximity Boost & Collision
+        let minDist = Infinity;
+        for (const ch of chunks) {
+          if (!ch.group.visible) continue;
+
+          // Animate dynamic moving crimson ERR sweepers
+          for (const mv of ch.movers) {
+            const off = Math.sin(game.time * mv.spd + mv.phase) * mv.amp;
+            if (mv.axis === 'x') {
+              const nx = mv.baseX + off;
+              mv.obj.position.x = nx;
+              mv.box.minX = nx - mv.w * 0.5;
+              mv.box.maxX = nx + mv.w * 0.5;
+            } else {
+              const ny = mv.baseY + off;
+              mv.obj.position.y = ny;
+              mv.box.minY = ny - mv.h * 0.5;
+              mv.box.maxY = ny + mv.h * 0.5;
+            }
+          }
+
+          if (game.pz < ch.zStart - CHUNK_LEN - 25 || game.pz > ch.zStart + 25) continue;
+
+          for (const b of ch.boxes) {
+            const d = distPointToBox(game.px, game.py, game.pz, b);
+            if (d < minDist) minDist = d;
+          }
+
+          // Check emerald Gauge Ring gate pass
+          if (ch.gate && !ch.gate.passed) {
+            ch.gate.mesh.rotation.z += dt * 1.8;
+            if (Math.abs(game.pz - ch.gate.z) < 5.0) {
+              const rd = Math.hypot(game.px - ch.gate.x, game.py - ch.gate.y);
+              if (rd < ch.gate.r) {
+                ch.gate.passed = true;
+                ch.gate.mesh.visible = false;
+                if (!game.exitSpawned) game.prog = clamp(game.prog + 0.105, 0, 0.94);
+                game.proxScore += 2;
+                game.burstFlash = 0.35;
+                game.speed = Math.min(142, game.speed + 16);
+                SFX.gate();
+              }
+            }
+          }
+        }
+
+        // Collision applies a temporary slowdown debuff (no instant time deduction!)
+        const chargeScale = clamp(game.speed / 96, 0.26, 1.40);
+        if (minDist < 1.85 && game.invuln <= 0) {
+          game.invuln = 0.85;
+          game.shakeT = 0.32;
+          game.hitFlash = 0.92;
+          game.proxCombo = 0;
+          game.proxAmt = 0;
+          game.speed = 24;
+          game.slowDebuffT = SLOW_DEBUFF_DUR;
+          SFX.hit();
+        } else if (minDist < 7.2 && game.invuln <= 0) {
+          const proxStrength = clamp(1 - (minDist - 1.85) / 5.35, 0.15, 1);
+          game.proxAmt = lerp(game.proxAmt, proxStrength, Math.min(1, dt * 10));
+          if (!game.exitSpawned) {
+            game.prog = clamp(game.prog + dt * (0.068 + proxStrength * 0.115) * chargeScale, 0, 0.94);
+          }
+          if (game.proxSfxCd <= 0) {
+            game.proxCombo++;
+            game.proxScore++;
+            game.proxSfxCd = 0.20;
+            SFX.nearMiss(game.proxCombo);
+          }
+        } else {
+          game.proxAmt = lerp(game.proxAmt, 0, Math.min(1, dt * 5));
+          if (game.proxAmt < 0.08) game.proxCombo = 0;
+          if (!game.exitSpawned) {
+            game.prog = clamp(game.prog + dt * 0.048 * chargeScale, 0, 0.94);
+          }
+        }
+
+        // Smoothly finish progress bar as wingsuit glides directly into the central exit tunnel mouth
+        if (game.exitSpawned) {
+          const approachK = clamp(1 - (game.pz - game.exitTunnelZ) / 210, 0, 1);
+          game.prog = Math.max(game.prog, lerp(0.84, 1.0, approachK));
+        }
+
+        // Update drifting emerald wind motes around the player
+        const wArr = windGeo.attributes.position.array;
+        for (let i = 0; i < WIND_COUNT; i++) {
+          const idx = i * 3 + 2;
+          if (wArr[idx] > game.pz + 20) {
+            wArr[i * 3] = (Math.random() - 0.5) * 90;
+            wArr[i * 3 + 1] = (Math.random() - 0.5) * 60;
+            wArr[idx] = game.pz - 140 - Math.random() * 140;
+          }
+        }
+        windGeo.attributes.position.needsUpdate = true;
+
+        // Smooth 3rd-person chase camera with dynamic FOV & impact shake
+        const sx = game.shakeT > 0 ? (Math.random() - 0.5) * 1.5 : 0;
+        const sy = game.shakeT > 0 ? (Math.random() - 0.5) * 1.2 : 0;
+        camera.position.set(
+          lerp(camera.position.x, game.px * 0.86, Math.min(1, dt * 8)) + sx,
+          lerp(camera.position.y, game.py * 0.86 + 2.6, Math.min(1, dt * 8)) + sy,
+          game.pz + 9.8
+        );
+        camera.lookAt(game.px * 0.92, game.py * 0.92 + 0.5, game.pz - 60);
+        camera.fov = lerp(camera.fov, 78 + game.proxAmt * 14 + clamp((game.speed - 96) * 0.30, -16, 10), Math.min(1, dt * 6));
+        camera.updateProjectionMatrix();
+
+        SFX.setWind(clamp((game.speed - 25) / 85, 0.12, 1), game.proxAmt);
+        updateHUD();
+
+        // Time Over check
+        if (game.timeLeft <= 0) {
+          game.phase = 'TIME_OVER';
+          game.phaseT = 0;
+          SFX.setWind(0, 0);
+          SFX.hit();
+          clearCard.classList.add('fail');
+          clearTitle.textContent = 'TIME OVER';
+          clearSub.textContent = `제한시간 소진 · 도달 게이지 ${(99.45 + game.visProg * 0.10).toFixed(2)}%`;
+          replayBtn.textContent = '다시 도전 ↻';
+          clearOverlay.classList.add('open');
+          updateHUD();
+          return;
+        }
+
+        // Enter the central Exit Tunnel seamlessly right at its glowing mouth!
+        if (game.exitSpawned && game.pz <= game.exitTunnelZ + 12) {
+          game.phase = 'EXIT_TUNNEL';
+          game.phaseT = 0;
+          game.prog = 1.0;
+          game.exitStartX = game.px;
+          game.exitStartY = game.py;
+          game.exitStartZ = game.pz;
+          SFX.tunnelDive();
+          SFX.clear();
+          updateHUD();
+        }
+        return;
+      }
+
+      // -----------------------------------------------------------------------
+      // PHASE 3: EXIT_TUNNEL (1.40s) -> Dead-center dive into 3D Exit Tunnel
+      // -----------------------------------------------------------------------
+      if (game.phase === 'EXIT_TUNNEL') {
+        const k = clamp(game.phaseT / 1.40, 0, 1);
+        const e = easeInOutCubic(k);
+        const camZ = lerp(game.exitStartZ + 9.8, game.exitTunnelZ - TUNNEL_LEN + 18, e);
+        const cx = lerp(game.exitStartX * 0.86, 0, easeOutCubic(clamp(k * 2.5, 0, 1)));
+        const cy = lerp(game.exitStartY * 0.86 + 2.6, 0, easeOutCubic(clamp(k * 2.0, 0, 1)));
+
+        camera.position.set(cx + Math.sin(k * Math.PI * 2) * 0.25, cy, camZ);
+        camera.lookAt(0, 0, camZ - 70);
+        camera.fov = lerp(78, 68, e);
+        camera.updateProjectionMatrix();
+
+        // Wingsuit snaps cleanly to dead center (0, 0) as it enters the tunnel, then glides down out of frame
+        const centerSnap = easeOutCubic(clamp(k * 3.0, 0, 1));
+        const suitExit = easeInOutCubic(clamp((k - 0.22) / 0.65, 0, 1));
+        playerGroup.position.set(
+          lerp(game.exitStartX, 0, centerSnap),
+          lerp(lerp(game.exitStartY, 0, centerSnap), -7.8, suitExit),
+          camZ - 9.8
+        );
+        wingsuit.rotation.set(lerp(game.pitch, -0.22, suitExit), 0, lerp(game.roll, 0, centerSnap));
+        playerGroup.updateMatrixWorld(true);
+        updateTrails(0.35 * (1 - suitExit));
+        updateSideGauges(Math.max(playerGroup.position.z, game.exitTunnelZ), 0.35);
+
+        if (k > 0.45) {
+          sideGaugeGroup.visible = false;
+          worldGroup.visible = false;
+        }
+
+        scene.background.lerpColors(FOG_COLOR_CANYON, FOG_COLOR_TUNNEL, e);
+        scene.fog.color.lerpColors(FOG_COLOR_CANYON, FOG_COLOR_TUNNEL, e);
+        scene.fog.density = lerp(0.0046, 0.0054, e);
+
+        SFX.setWind(lerp(0.65, 0.22, e), 0);
+
+        if (k >= 1) {
+          game.phase = 'BAR_CLOSE';
+          game.phaseT = 0;
+          playerGroup.visible = false;
+          trailL.mesh.visible = false;
+          trailR.mesh.visible = false;
+          updateHUD();
+        }
+        return;
+      }
+
+      // -----------------------------------------------------------------------
+      // PHASE 4: BAR_CLOSE (0.85s) -> Exact mirror of BAR_2D closing into 2D Bar
+      // -----------------------------------------------------------------------
+      if (game.phase === 'BAR_CLOSE') {
+        const k = clamp(game.phaseT / 0.85, 0, 1);
+        const e = easeInOutCubic(k);
+        const camZ = lerp(game.exitTunnelZ - TUNNEL_LEN + 18, game.exitTunnelZ - TUNNEL_LEN + 4, e);
+        camera.position.set(0, 0, camZ);
+        camera.lookAt(0, 0, camZ - 140);
+        camera.fov = lerp(68, 64, e);
+        camera.updateProjectionMatrix();
+        SFX.setWind((1 - k) * 0.22, 0);
+
+        if (k >= 1) {
+          game.phase = 'DONE';
+          clearCard.classList.remove('fail');
+          clearTitle.textContent = '99.55% LINKED!';
+          clearSub.textContent = `남은 시간 ${game.timeLeft.toFixed(1)}s · 근접 비행 ${game.proxScore}회 · 2D 게이지바 복귀 완료`;
+          replayBtn.textContent = '다시 비행 ↻';
+          clearOverlay.classList.add('open');
+          updateHUD();
+        }
+        return;
+      }
+
+      SFX.setWind(0, 0);
+    }
+
+    // =========================================================================
+    // 2D OVERLAY RENDERER (SYMMETRIC 2D BAR APERTURE + SPEED LINES + FLASHES)
+    // =========================================================================
+    function drawOverlay() {
+      ovCtx.clearRect(0, 0, LW, LH);
+
+      // Phase 0: Crisp 2D Loading Bar smoothly parting open around the real 3D tunnel mouth
+      if (game.phase === 'BAR_2D') {
+        const k = clamp(game.phaseT / 0.85, 0, 1);
+        const open = easeInOutCubic(clamp((k - 0.18) / 0.82, 0, 1));
+
+        // Top & bottom black shutters smoothly receding to reveal the 3D tunnel
+        const slitH = lerp(86, LH * 1.15, open);
+        const topY = (LH - slitH) * 0.5;
+        const botY = topY + slitH;
+        ovCtx.fillStyle = `rgba(2, 7, 4, ${(1 - open * 0.92).toFixed(3)})`;
+        ovCtx.fillRect(0, 0, LW, Math.max(0, topY));
+        ovCtx.fillRect(0, botY, LW, Math.max(0, LH - botY));
+
+        // 2D horizontal loading bar rails & emerald fill seamlessly expanding outward
+        ovCtx.save();
+        ovCtx.globalAlpha = 1 - open;
+        ovCtx.fillStyle = '#07140d';
+        ovCtx.fillRect(0, topY, LW, slitH);
+        ovCtx.fillStyle = '#00e676';
+        ovCtx.fillRect(0, topY, LW * 0.32, slitH);
+        ovCtx.strokeStyle = '#69f0ae';
+        ovCtx.lineWidth = 3;
+        ovCtx.beginPath();
+        ovCtx.moveTo(0, topY); ovCtx.lineTo(LW, topY);
+        ovCtx.moveTo(0, botY); ovCtx.lineTo(LW, botY);
+        ovCtx.stroke();
+        ovCtx.restore();
+        return;
+      }
+
+      // Speed lines during Tunnel Dive, Exit Tunnel & Superflight Proximity Boost!
+      const speedLineAmt = (game.phase === 'TUNNEL_DIVE' || game.phase === 'EXIT_TUNNEL')
+        ? 0.55
+        : game.phase === 'FLIGHT'
+          ? clamp(game.proxAmt * 0.95 + (game.speed - 74) * 0.015, 0, 0.95)
+          : 0;
+
+      if (speedLineAmt > 0.04) {
+        ovCtx.save();
+        const cnt = 24;
+        for (let i = 0; i < cnt; i++) {
+          const ang = (i / cnt) * Math.PI * 2 + Math.sin(game.time * 4 + i) * 0.03;
+          const rIn = lerp(390, 250, speedLineAmt) + ((i * 37) % 55);
+          const rOut = rIn + 170 + speedLineAmt * 180;
+          ovCtx.strokeStyle = i % 3 === 0
+            ? `rgba(255, 255, 255, ${(speedLineAmt * 0.55).toFixed(3)})`
+            : `rgba(0, 230, 118, ${(speedLineAmt * 0.50).toFixed(3)})`;
+          ovCtx.lineWidth = 2.2;
+          ovCtx.beginPath();
+          ovCtx.moveTo(LW * 0.5 + Math.cos(ang) * rIn, LH * 0.5 + Math.sin(ang) * rIn);
+          ovCtx.lineTo(LW * 0.5 + Math.cos(ang) * rOut, LH * 0.5 + Math.sin(ang) * rOut);
+          ovCtx.stroke();
+        }
+        ovCtx.restore();
+      }
+
+      // Daylight burst flash upon exiting tunnel or passing a gate
+      if (game.burstFlash > 0) {
+        ovCtx.fillStyle = `rgba(235, 255, 244, ${(game.burstFlash * 0.72).toFixed(3)})`;
+        ovCtx.fillRect(0, 0, LW, LH);
+      }
+
+      // Impact red vignette flash
+      if (game.hitFlash > 0) {
+        const vig = ovCtx.createRadialGradient(LW * 0.5, LH * 0.5, LH * 0.2, LW * 0.5, LH * 0.5, LW * 0.68);
+        vig.addColorStop(0, 'rgba(255, 42, 84, 0)');
+        vig.addColorStop(1, `rgba(255, 42, 84, ${(game.hitFlash * 0.65).toFixed(3)})`);
+        ovCtx.fillStyle = vig;
+        ovCtx.fillRect(0, 0, LW, LH);
+      }
+
+      // Phase 4 & 5: Exact mirror of BAR_2D — shutters close smoothly from 3D Exit Tunnel into 2D Horizontal Loading Bar!
+      if (game.phase === 'BAR_CLOSE' || game.phase === 'DONE') {
+        const k = game.phase === 'DONE' ? 1 : clamp(game.phaseT / 0.85, 0, 1);
+        const close = easeInOutCubic(clamp(k / 0.82, 0, 1));
+
+        const slitH = lerp(LH * 1.15, 86, close);
+        const topY = (LH - slitH) * 0.5;
+        const botY = topY + slitH;
+        ovCtx.fillStyle = `rgba(2, 7, 4, ${(0.08 + close * 0.92).toFixed(3)})`;
+        ovCtx.fillRect(0, 0, LW, Math.max(0, topY));
+        ovCtx.fillRect(0, botY, LW, Math.max(0, LH - botY));
+
+        ovCtx.save();
+        ovCtx.globalAlpha = close;
+        const grad = ovCtx.createLinearGradient(0, topY, LW, topY);
+        grad.addColorStop(0, '#00b85c');
+        grad.addColorStop(0.5, '#00e676');
+        grad.addColorStop(1, '#69f0ae');
+        ovCtx.shadowColor = '#00e676';
+        ovCtx.shadowBlur = 24;
+        ovCtx.fillStyle = grad;
+        ovCtx.fillRect(0, topY, LW, slitH);
+        ovCtx.shadowBlur = 0;
+        ovCtx.strokeStyle = '#ffffff';
+        ovCtx.lineWidth = 3;
+        ovCtx.beginPath();
+        ovCtx.moveTo(0, topY); ovCtx.lineTo(LW, topY);
+        ovCtx.moveTo(0, botY); ovCtx.lineTo(LW, botY);
+        ovCtx.stroke();
+        ovCtx.restore();
+      }
+    }
+
+    // =========================================================================
+    // MAIN LOOP
+    // =========================================================================
+    let lastTs = 0;
+    function animate(ts) {
+      const dt = Math.min(0.05, lastTs ? (ts - lastTs) / 1000 : 0.016);
+      lastTs = ts;
+
+      update(dt);
+      renderer.render(scene, camera);
+      drawOverlay();
+
+      requestAnimationFrame(animate);
+    }
+
+    window.onload = function () {
+      resetGame();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
