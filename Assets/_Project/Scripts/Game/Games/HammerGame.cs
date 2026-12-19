@@ -4,20 +4,37 @@ namespace Endless.Game
 {
     public partial class EndlessGame
     {
-        /// <summary>A lift carries the character up and down; swing while it is level with the next
-        /// blocked cell to knock the block out of the upright shaft and let the liquid rise.</summary>
+        /// <summary>A lift carries the character down past the blocks in an upright shaft. It is level with each of
+        /// them on its beat, and the sizes of the blocks spell the rhythm: long, long, short-short-short.
+        /// Knock them out to let the liquid run down; the lift comes back for those that were missed.</summary>
         class HammerGame : Mini
         {
             public const float X = 38f, Y = -17f, Length = 432f, Width = 124f, Inset = 5f;
             public const float Start = .065f, HeroX = -105f, HeroHeight = 84f;
-            const int Blocks = 4;
-            // The hammer lands a quarter of a beat after the press. The last blow is watched a little longer.
-            const float End = .9f, Impact = .13f, Flow = .26f, Swing = .42f, LastSwing = .6f, HitWindow = 31f;
-            const float Inside = Length - 2f * Inset, Cell = Inside * (End - Start) / Blocks;
-            const float BlockWidth = Width - 2f * Inset - 4f, BlockHeight = Cell - 9f;
-            static float Row(int i) => Y - Inside / 2f + Inside * Start + Cell * (i + .5f);
-            public const float PatrolTop = Y - Inside / 2f + Inside * Start + Cell * .5f - Cell;
-            const float PatrolBottom = Y - Inside / 2f + Inside * Start + Cell * (Blocks - .5f) + Cell;
+            /// <summary>The rhythm: how tall each block is, and the beat of the phrase it is hit on.</summary>
+            static readonly float[] sizes = { 2f, 2f, 1f, 1f, 1f }, times = { 0f, 1f, 2f, 2.5f, 3f };
+            const int Blocks = 5;
+            const float SizeSum = 7f;
+            // Impact is the delay of a blow on a big block; the small ones take quicker swings (SmallPace).
+            const float End = .9f, Impact = .13f, Flow = .24f, SmallPace = 1.55f, Fly = .27f, LastLook = .47f, MissLock = .3f;
+            // How far off its beat a block can still be hit (s). The short notes are only .26 s apart.
+            const float BigWindow = .12f, SmallWindow = .1f;
+            const float Inside = Length - 2f * Inset, ShaftTop = Y - Inside / 2f + Inside * Start, Unit = Inside * (End - Start) / SizeSum;
+            const float BlockWidth = Width - 2f * Inset - 4f, Approach = 1.5f * Unit;
+            public const float PatrolTop = ShaftTop + Unit - Approach;
+            const float PatrolBottom = ShaftTop + (SizeSum - .5f) * Unit + .4f * Unit;
+
+            static bool Small(int i) => sizes[i] < 2f;
+            static float Pace(int i) => i >= 0 && Small(i) ? SmallPace : 1f;
+            /// <summary>Size units above the top edge of a block.</summary>
+            static float Above(int i)
+            {
+                float sum = 0f;
+                for (int k = 0; k < i; k++) sum += sizes[k];
+                return sum;
+            }
+            static float Row(int i) => ShaftTop + Unit * (Above(i) + sizes[i] / 2f);
+            static float Tall(int i) => Unit * sizes[i] - 9f;
 
             // Grip x/y, handle angle, torso lean, dip, then both elbow x/y pairs.
             static readonly float[] ready = { -39, -72, -1.05f, -3, 2, -34, -52, -9, -52 };
@@ -49,76 +66,138 @@ namespace Endless.Game
                 return ready;
             }
 
-            int cleared;
-            float age = LastSwing, lift = PatrolTop, struckAt;
-            bool aligned;
-            // Swings one block up and down around the next one, level with it on the beat.
-            BeatSwing sway;
-            bool Swinging => age < (aligned && cleared >= Blocks - 1 ? LastSwing : Swing);
+            /// <summary>Seconds since each block was struck; below 0 while it is still in the way.</summary>
+            readonly float[] struck = { -1f, -1f, -1f, -1f, -1f };
+            /// <summary>The block of the current swing, or -1 for a swing at nothing.</summary>
+            int target = -1;
+            float age = 9f, sinceLaunch = 9f, lift = PatrolTop, struckAt, from = PatrolTop;
+            // One pass down the shaft: the beat its phrase starts on, the first block it is for, and when it set off.
+            double phrase, setOff;
+            int head;
+            bool moving;
 
             public HammerGame(EndlessGame game) : base(game) { }
 
-            static float Fill(int n) => n == Blocks ? End : Start + (End - Start) * n / Blocks;
-            bool InReach => g.InTime(sway);
+            static float Launch(int i) => Impact / Pace(i);
+            bool Gone(int i) => struck[i] >= Launch(i);
+            int FirstLeft()
+            {
+                int i = 0;
+                while (i < Blocks && struck[i] >= 0f) i++;
+                return i;
+            }
+            static float Fill(int n) => n == Blocks ? End : Start + (End - Start) * Above(n) / SizeSum;
+
+            /// <summary>Seconds from now until the beat of a block in this pass.</summary>
+            float Until(int i) => (float)(phrase + times[i] - g.HeardBeats) * 60f / g.BeatBpm;
+            static float Window(int i) => Small(i) ? SmallWindow : BigWindow;
+            /// <summary>The next block that this pass can still hit, or -1.</summary>
+            int Next()
+            {
+                if (moving)
+                    for (int i = head; i < Blocks; i++) if (struck[i] < 0f && Until(i) > -Window(i)) return i;
+                return -1;
+            }
+            bool InReach(int i) => i >= 0 && Until(i) < Window(i);
+
+            /// <summary>Sets off for the first block that is left, to be there on its beat after at least so many beats.</summary>
+            void SetOff(double wait)
+            {
+                int left = FirstLeft();
+                if (left == Blocks) return;
+                head = left;
+                setOff = g.HeardBeats;
+                from = lift;
+                phrase = System.Math.Ceiling(setOff + wait - times[head]);
+                moving = true;
+            }
+
+            /// <summary>Height of the lift at a beat of the phrase: level with every block right on its beat.</summary>
+            float Path(float beat)
+            {
+                float ahead = times[head] - beat;
+                if (ahead > 0f) return Row(head) - Approach * (1f - Mathf.Exp(-2f * Unit * ahead / Approach));
+                for (int i = head + 1; i < Blocks; i++)
+                    if (beat < times[i]) return Mix(Row(i - 1), Row(i), (beat - times[i - 1]) / (times[i] - times[i - 1]));
+                float rest = .4f * Unit;
+                return Row(Blocks - 1) + rest * (1f - Mathf.Exp(-2f * Unit * (beat - times[Blocks - 1]) / rest));
+            }
 
             public override void Down(float x, float y) => Strike();
             public override void Key(KeyCode k) { if (Accept(k)) Strike(); }
 
             void Strike()
             {
-                if (Swinging || cleared == Blocks) return;
-                aligned = InReach;
+                if (FirstLeft() == Blocks || target < 0 && age < MissLock) return;
+                int next = Next();
+                target = InReach(next) ? next : -1;
                 age = 0f;
                 struckAt = lift;
-                g.Press(HeroX, lift);
+                if (target < 0) { g.grooveStreak = 0; return; }
+                struck[target] = 0f;
+                g.Press(HeroX, Row(target), grid: 2);
+            }
+
+            void Knock(int i)
+            {
+                sinceLaunch = 0f;
+                bool final = FirstLeft() == Blocks;
+                g.Burst(X - Width / 2f, Row(i), final ? 62 : Small(i) ? 11 : 18);
+                g.synth.Note(final ? 92f : Small(i) ? 220f + i * 30f : 160f + i * 24f, final ? .32f : .18f, final ? .18f : .12f, 43f, 0f, Wave.Triangle);
+                if (final) g.synth.Note(698f, .23f, .075f, 1046f, .02f);
             }
 
             public override void Update(float dt)
             {
-                if (!sway.On) sway.Begin(g.HeardBeats);
-                // A hit stops the lift level with the block; after a miss it just goes on.
-                if (!Swinging || !aligned) lift = Row(cleared) + Cell * sway.At(g.HeardBeats);
-                if (!Swinging) return;
+                if (!moving) SetOff(.9);
                 float last = age;
                 age += dt;
-                if (aligned) lift = Mix(struckAt, Row(cleared), Smooth(age / Impact));
-                if (last < Impact && age >= Impact)
+                sinceLaunch += dt;
+                if (target < 0 && last < Impact && age >= Impact) g.synth.Note(124f, .12f, .07f, 76f, 0f, Wave.Triangle);
+                for (int i = 0; i < Blocks; i++)
                 {
-                    if (aligned)
-                    {
-                        bool final = cleared == Blocks - 1;
-                        g.Burst(X - Width / 2f, lift, final ? 62 : 16);
-                        g.synth.Note(final ? 92f : 174f + cleared * 30f, final ? .32f : .18f, final ? .18f : .12f, 43f, 0f, Wave.Triangle);
-                        if (final) g.synth.Note(698f, .23f, .075f, 1046f, .02f);
-                    }
-                    else g.synth.Note(124f, .12f, .07f, 76f, 0f, Wave.Triangle);
+                    if (struck[i] < 0f) continue;
+                    bool before = Gone(i);
+                    struck[i] += dt;
+                    if (!before && Gone(i)) Knock(i);
                 }
-                if (aligned)
+                // Turn back as soon as nothing is left below.
+                if (Next() < 0) SetOff(1.6);
+
+                float span = (float)(phrase + times[head] - setOff);
+                lift = Mix(from, Path((float)(g.HeardBeats - phrase)), Smooth(1.4f * (float)(g.HeardBeats - setOff) / span));
+                if (target >= 0)
                 {
-                    float fall = Clamp((age - Impact) / Flow), next = Fill(cleared + 1);
-                    g.fx.fill = fall >= 1f ? next : Mix(Fill(cleared), next, fall * fall * (3f - 2f * fall));
-                    g.fx.impact = 4f * fall * (1f - fall);
+                    // A hit holds the lift level with the block for the blow, then it catches up.
+                    float t = age * Pace(target);
+                    if (t < Impact) lift = Mix(struckAt, Row(target), Smooth(t / Impact));
+                    else lift = Mix(Row(target), lift, Smooth((t - Impact) / .17f));
                 }
-                if (Swinging || !aligned) return;
-                cleared++;
-                aligned = false;
-                age = LastSwing;
-                // The far end of the next swing is right here, level with the gap just made.
-                if (cleared == Blocks) g.Finish();
-                else sway.Begin(g.HeardBeats);
+
+                // The liquid runs down to the first block that is still there.
+                int open = 0;
+                while (open < Blocks && Gone(open)) open++;
+                float fall = Clamp(sinceLaunch / Flow);
+                g.fx.fill = Mix(g.fx.fill, Fill(open), 1f - Mathf.Exp(-16f * dt));
+                g.fx.impact = 4f * fall * (1f - fall);
+                if (open < Blocks || sinceLaunch < LastLook) return;
+                g.fx.fill = End;
+                g.Finish();
             }
 
-            void Obstacle(float px, float py, bool active, bool isReady = false, float bounce = 0f)
+            void Obstacle(float px, float py, float tall, bool active, bool isReady = false, float bounce = 0f)
             {
                 cv.Save();
                 cv.Translate(px, py, -10f);
                 // Taller and slimmer on the beat, within the gaps around it.
-                cv.Scale(1f - .05f * bounce, 1f + .1f * bounce);
-                cv.Slab(-BlockWidth / 2f, -BlockHeight / 2f, BlockWidth, BlockHeight, 7f, 10f, Hex(active ? 0x492328 : 0x28191c), Hex(0x6f3f42));
-                cv.StrokeRect(-BlockWidth / 2f, -BlockHeight / 2f, BlockWidth, BlockHeight, 7f, isReady ? Mint : active ? Coral : Hex(0x6f3f42), (isReady ? 3.5f : active ? 2.5f : 1.5f) + 1.5f * Mathf.Max(0f, bounce));
+                cv.Scale(1f - .05f * bounce, 1f + .08f * bounce);
+                cv.Slab(-BlockWidth / 2f, -tall / 2f, BlockWidth, tall, 7f, 10f, Hex(active ? 0x492328 : 0x28191c), Hex(0x6f3f42));
+                cv.StrokeRect(-BlockWidth / 2f, -tall / 2f, BlockWidth, tall, 7f, isReady ? Mint : active ? Coral : Hex(0x6f3f42), (isReady ? 3.5f : active ? 2.5f : 1.5f) + 1.5f * Mathf.Max(0f, bounce));
                 for (int side = -1; side <= 1; side += 2)
                     for (int e = -1; e <= 1; e += 2)
-                        cv.Circle(side * (BlockWidth / 2f - 12f), e * (BlockHeight / 2f - 12f), 2.8f, Hex(active ? 0xff9c85 : 0x7f4b4a), 12);
+                        cv.Circle(side * (BlockWidth / 2f - 12f), e * (tall / 2f - 12f), 2.8f, Hex(active ? 0xff9c85 : 0x7f4b4a), 12);
+                float crack = Mathf.Min(1.2f, tall / 62f);
+                cv.Scale(crack, crack);
                 cv.MoveTo(-14f, -17f);
                 cv.LineTo(-5f, -3f);
                 cv.LineTo(6f, -9f);
@@ -153,7 +232,7 @@ namespace Endless.Game
                 if (edge.HasValue) cv.StrokePath(edge.Value, 2.5f, false, true);
             }
 
-            void Trail()
+            void Trail(float age)
             {
                 float strength = Clamp((age - .076f) / .04f) * (1f - Clamp((age - .146f) / .087f));
                 if (strength <= 0f) return;
@@ -197,42 +276,48 @@ namespace Endless.Game
 
             public override void Draw()
             {
-                bool swinging = Swinging;
-                bool hit = swinging && aligned && age >= Impact;
-                bool isReady = g.mode == "hammer" && !swinging && cleared < Blocks && InReach;
-                int row = Mathf.Min(cleared, Blocks - 1);
-                float y = Row(row), flying = hit ? Clamp((age - Impact) / .27f) : 0f;
-                bool final = hit && row == Blocks - 1;
-                float level = lift, feet = level + 45f, rail = HeroX - 32f, wall = X - Width / 2f;
-
-                for (int i = cleared + (hit ? 1 : 0); i < Blocks; i++) Obstacle(X, Row(i), i == cleared, isReady && i == cleared, g.BeatBounce());
-                if (hit && flying < 1f)
+                bool playing = g.mode == "hammer", over = FirstLeft() == Blocks;
+                int next = playing ? Next() : FirstLeft();
+                bool isReady = playing && InReach(next);
+                float level = lift, feet = level + 45f, rail = HeroX - 32f, wall = X - Width / 2f, bounce = g.BeatBounce();
+                int last = -1;
+                for (int i = 0; i < Blocks; i++)
                 {
+                    if (struck[i] >= 0f && (last < 0 || struck[i] < struck[last])) last = i;
+                    if (!Gone(i)) Obstacle(X, Row(i), Tall(i), i == next || struck[i] >= 0f, isReady && i == next, bounce);
+                }
+                for (int i = 0; i < Blocks; i++)
+                {
+                    float flying = Gone(i) ? (struck[i] - Launch(i)) / Fly : 1f;
+                    if (flying >= 1f) continue;
+                    bool final = over && i == last;
                     cv.Save();
                     cv.Alpha *= 1f - flying * flying;
-                    float offset = (final ? 262f : 218f) * EaseOut(flying), drop = 22f * flying * flying;
-                    for (int dy = -19; dy <= 19; dy += 19)
+                    float offset = (final ? 262f : 218f) * EaseOut(flying), drop = 22f * flying * flying, y = Row(i);
+                    for (int e = -1; e <= 1; e++)
                     {
-                        float back = X + offset - BlockWidth / 2f;
+                        float back = X + offset - BlockWidth / 2f, dy = e * Mathf.Min(19f, Tall(i) * .32f);
                         cv.Line(back - (final ? 93f : 64f) * (1f - flying), y + dy, back - 8f, y + dy + drop, final ? Mint : Hex(0xa7574b), final ? 3f : 2f);
                     }
                     cv.Translate(X + offset, y + drop, -30f * flying);
                     cv.Rotate(flying * (final ? .7f : .45f));
                     cv.Rotate3D(0f, 50f * flying);
-                    Obstacle(0f, 0f, true);
+                    Obstacle(0f, 0f, Tall(i), true);
                     cv.Restore();
-                    if (!final) g.FlashLines(wall, level, flying, 48f, Coral);
+                    if (!final) g.FlashLines(wall, y, flying, 48f, Coral);
                 }
 
                 cv.Line(rail, PatrolTop + 45f, rail, PatrolBottom + 45f, Hex(0x185134), 2f);
                 cv.Line(rail - 6f, PatrolTop + 45f, rail - 6f, PatrolBottom + 45f, Hex(0x10321f), 2f);
                 cv.Rect(HeroX - 42f, feet - 1f, 85f, 5f, 2f, isReady ? Glow(Green, 1.3f) : Hex(0x258851));
-                if (cleared < Blocks && !hit)
+                if (next >= 0 && next < Blocks)
                 {
-                    cv.Line(wall - 3f, y - HitWindow, wall - 3f, y + HitWindow, isReady ? Mint : Hex(0x9d6657), isReady ? 4f : 2f);
+                    float mark = Tall(next) * .3f;
+                    cv.Line(wall - 3f, Row(next) - mark, wall - 3f, Row(next) + mark, isReady ? Mint : Hex(0x9d6657), isReady ? 4f : 2f);
                     if (isReady) cv.Line(wall - 25f, level, wall - 8f, level, Mint, 2.5f);
                 }
-                var p = SwingPose(age);
+                float swing = age * Pace(target);
+                var p = SwingPose(swing);
                 float gx = p[0], gy = p[1], dx = Cos(p[2]), dy2 = Sin(p[2]);
                 var b = g.bridge;
                 if (b == null || g.mode == "change" && b.at < .32f || g.mode == "opening" && b.at >= LandAt)
@@ -240,7 +325,7 @@ namespace Endless.Game
                     cv.Save();
                     cv.Translate(HeroX, feet);
                     cv.Scale(HeroHeight / 100f, HeroHeight / 100f);
-                    Trail();
+                    Trail(swing);
                     Tool(gx, gy, p[2]);
                     cv.Restore();
                 }
@@ -250,7 +335,7 @@ namespace Endless.Game
                     lean = p[3], crouch = p[4], stance = 13f, outline = 3f, stretch = -.012f * p[4], bounce = .25f,
                     arms = new[] { p[5], p[6], gx - 8f * dx, gy - 8f * dy2, p[7], p[8], gx + 6f * dx, gy + 6f * dy2 },
                 });
-                if (final) FinalImpact(wall, level, (age - Impact) / (LastSwing - Impact));
+                if (over && last >= 0 && Gone(last)) FinalImpact(wall, Row(last), sinceLaunch / LastLook);
             }
         }
     }

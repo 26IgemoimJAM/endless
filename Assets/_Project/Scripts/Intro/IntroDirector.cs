@@ -14,7 +14,7 @@ namespace Endless.Intro
     ///    then a full-screen copy of the screen UI takes over.
     /// 4. A second click charges the bar to 99 % while it shakes harder and harder, until it
     ///    bursts and the 3D bar of <see cref="EndlessGame"/> leaps out to start the game.
-    /// 5. On a game over the screen switches off, the monitor shows a reboot screen while the
+    /// 5. On a game over the screen switches off, the monitor shows a spinner while the
     ///    camera pulls back into the room, and the loading starts again from 0 %.
     /// 6. After the ending the view is white: that is the monitor, as the camera pulling back shows.
     ///    It goes dark, shows a spinner, and then the loading starts again from 0 %.
@@ -65,9 +65,10 @@ namespace Endless.Intro
         [SerializeField] float shakePixels = 16f;
         public UnityEvent onIntroFinished;
 
-        [Header("Reboot after a game over")]
+        [Header("Restart after a game over")]
+        [Tooltip("How long the spinner turns before the loading starts again.")]
         [SerializeField] float rebootDuration = 5f;
-        [Tooltip("Time the reboot screen stays full-screen before the camera pulls back.")]
+        [Tooltip("Time the spinner stays full-screen before the camera pulls back.")]
         [SerializeField] float rebootHold = 1.1f;
         [SerializeField] float pullBackDuration = 2.6f;
 
@@ -231,7 +232,8 @@ namespace Endless.Intro
 
                 case Phase.Reboot:
                 {
-                    SetReboot(phaseTime / rebootDuration);
+                    float length = Mathf.Max(rebootDuration, rebootHold + pullBackDuration);
+                    SetSpinner(Smooth(phaseTime / .35f) * (1f - Smooth((phaseTime - length + .4f) / .3f)));
                     // The full-screen copy gives way to the real monitor, then the camera backs off.
                     float fade = Mathf.Clamp01((phaseTime - rebootHold) / overlayFadeDuration);
                     overlayGroup.alpha = 1f - fade;
@@ -242,10 +244,10 @@ namespace Endless.Intro
                     pushIn = Mathf.Lerp(1f, RestPushIn, e);
                     sway = e;
                     if (postVolume != null) postVolume.weight = e;
-                    if (phaseTime >= Mathf.Max(rebootDuration, rebootHold + pullBackDuration))
+                    if (phaseTime >= length)
                     {
-                        screenView.ShowReboot(false);
-                        overlayView.ShowReboot(false);
+                        screenView.ShowBlank(false);
+                        overlayView.ShowBlank(false);
                         LoadAgain();
                     }
                     break;
@@ -326,22 +328,23 @@ namespace Endless.Intro
         void OnGameOver()
         {
             ShowRoom();
-            screenView.ShowReboot(true);
-            overlayView.ShowReboot(true);
+            screenView.ShowBlank(true);
+            overlayView.ShowBlank(true);
+            SetSpinner(0f);
+            SetProgress(0f, false);
             if (game != null)
             {
                 game.Hide();
-                // A POST beep, like an old PC coming back.
-                game.Synth.Note(988f, .22f, .06f, 988f, .35f);
                 game.Synth.Note(60f, rebootDuration, .045f, 75f, .2f);
             }
             Enter(Phase.Reboot);
         }
 
-        void SetReboot(float value)
+        /// <summary>A black monitor with the spinner this visible, also on the full-screen copy.</summary>
+        void SetSpinner(float visible)
         {
-            screenView.SetReboot(value);
-            overlayView.SetReboot(value);
+            screenView.SetBlank(0f, visible);
+            overlayView.SetBlank(0f, visible);
         }
 
         void ShakeBar(float amount)

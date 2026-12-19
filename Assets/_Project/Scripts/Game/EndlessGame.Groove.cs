@@ -14,6 +14,11 @@ namespace Endless.Game
         [Tooltip("Presses are judged this much later than the music's position: sound takes a while to get out (s).")]
         [SerializeField] float grooveLatency = .03f;
 
+        [Tooltip("Loudness of the clap on every hit; 0 turns it off.")]
+        [SerializeField, Range(0f, 1f)] float clapVolume = .5f;
+        [Tooltip("Optional: a sound to play instead of the built-in clap.")]
+        [SerializeField] AudioClip clapSound;
+
         const float GrooveLife = .62f, GrooveGap = .26f;
         const int GrooveFull = 8;
 
@@ -82,12 +87,13 @@ namespace Endless.Game
 
         /// <summary>A press that did something, at this place on the canvas.</summary>
         /// <param name="free">Quick presses in a row are part of the game: they do not end the streak.</param>
-        void Press(float x, float y, bool free = false)
+        /// <param name="grid">Notes to a beat that count: 2 also takes the half beats.</param>
+        void Press(float x, float y, bool free = false, int grid = 1)
         {
-            double now = HeardBeats, beat = System.Math.Round(now);
+            double now = HeardBeats, beat = System.Math.Round(now * grid) / grid;
             float off = Mathf.Abs((float)(now - beat)) * 60f / BeatBpm;
             // Hammering away would hit every beat by chance.
-            bool hasty = lastPress >= 0f && time - lastPress < GrooveGap;
+            bool hasty = lastPress >= 0f && time - lastPress < (grid > 1 ? .05f : GrooveGap);
             lastPress = time;
             if (hasty && free) return;
             if (off > grooveWindow || hasty)
@@ -102,6 +108,8 @@ namespace Endless.Game
             grooves.Add(new Groove { x = x, y = y, streak = grooveStreak });
             float size = GrooveSize(grooveStreak);
             Burst(x, y, 14 + Mathf.RoundToInt(26f * size));
+            // A press that is a little early waits for the beat, so the clap itself is in time.
+            synth.Clap(clapVolume, (float)(beat - beats) * 60f / BeatBpm, clapSound);
             float chime = chimes[Mathf.Min(grooveStreak, chimes.Length) - 1];
             synth.Note(chime, .26f, .05f, -1f, 0f, Wave.Triangle);
             synth.Note(chime * 1.5f, .34f, .028f, -1f, .06f);

@@ -4,8 +4,8 @@ using UnityEngine.UI;
 namespace Endless.Intro
 {
     /// <summary>
-    /// Black monitor screen with a green loading bar, or the reboot screen shown after a
-    /// game over. The same view is used on the monitor's world-space canvas and on the
+    /// Black monitor screen with a green loading bar, or a plain one with a spinner after a
+    /// game over and after the ending. The same view is used on the monitor's world-space canvas and on the
     /// full-screen overlay, so the hand-off between the two is seamless.
     /// </summary>
     public class LoadingScreenView : MonoBehaviour
@@ -18,55 +18,22 @@ namespace Endless.Intro
         [SerializeField] Text percentLabel;
         [SerializeField] float cursorBlinkInterval = 0.5f;
 
-        [Header("Reboot")]
-        [SerializeField] GameObject rebootGroup;
-        [SerializeField] Text rebootTitle;
-        [SerializeField] Text rebootLog;
-        [SerializeField] RectTransform rebootFill;
-
         public RectTransform Bar => bar;
 
-        // The plain screen after the ending, with a spinner; built when it is first needed.
+        // The plain screen with a spinner; built when it is first needed.
         const int Ticks = 12;
         Image blank;
         CanvasGroup spinner;
         readonly Image[] ticks = new Image[Ticks];
 
-        static readonly string[] LogLines =
-        {
-            "> FATAL: THE REMAINING 10% COULD NOT BE LOADED",
-            "> DUMPING MEMORY ............. OK",
-            "> RESTORING SESSION .......... OK",
-            "> RESTARTING LOADER",
-        };
-
         float progress;
         bool waiting;
-        bool rebooting;
-        float rebootProgress;
 
         public void SetProgress(float value, bool isWaiting)
         {
             progress = Mathf.Clamp01(value);
             waiting = isWaiting;
             SetFill(fill, progress);
-        }
-
-        public void ShowReboot(bool on)
-        {
-            rebooting = on;
-            if (loadingGroup != null) loadingGroup.SetActive(!on);
-            if (rebootGroup != null) rebootGroup.SetActive(on);
-            if (on) SetReboot(0f);
-        }
-
-        public void SetReboot(float value)
-        {
-            rebootProgress = Mathf.Clamp01(value);
-            SetFill(rebootFill, rebootProgress);
-            if (rebootLog == null) return;
-            int shown = Mathf.Min(LogLines.Length, 1 + Mathf.FloorToInt(rebootProgress * LogLines.Length));
-            rebootLog.text = string.Join("\n", LogLines, 0, shown);
         }
 
         /// <summary>Covers the screen with one colour.</summary>
@@ -139,15 +106,6 @@ namespace Endless.Intro
 
         void Update()
         {
-            if (rebooting)
-            {
-                if (rebootTitle != null)
-                {
-                    int dots = Mathf.FloorToInt(Time.unscaledTime / .35f) % 4;
-                    rebootTitle.text = "REBOOTING" + new string('.', dots);
-                }
-                return;
-            }
             if (percentLabel == null) return;
             int pct = Mathf.FloorToInt(progress * 100f);
             bool cursorOn = !waiting || Mathf.Repeat(Time.unscaledTime, cursorBlinkInterval * 2f) < cursorBlinkInterval;

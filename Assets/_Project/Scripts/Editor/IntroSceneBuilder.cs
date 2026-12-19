@@ -677,39 +677,9 @@ namespace Endless.EditorTools
             label.color = green;
             label.text = "LOADING 0%_";
 
-            // Reboot screen, shown after a game over.
-            var reboot = UiRect("Reboot", bg, Vector2.zero, Vector2.one);
-            var titleRt = UiRect("Title", reboot, new Vector2(0.08f, 0.74f), new Vector2(0.92f, 0.86f));
-            var title = titleRt.gameObject.AddComponent<Text>();
-            title.font = font;
-            title.fontSize = 64;
-            title.alignment = TextAnchor.MiddleLeft;
-            title.color = green;
-            title.text = "REBOOTING";
-            var logRt = UiRect("Log", reboot, new Vector2(0.08f, 0.3f), new Vector2(0.92f, 0.7f));
-            var log = logRt.gameObject.AddComponent<Text>();
-            log.font = font;
-            log.fontSize = 30;
-            log.lineSpacing = 1.3f;
-            log.alignment = TextAnchor.UpperLeft;
-            log.color = new Color(green.r, green.g, green.b, 0.75f);
-            var rFrame = UiRect("Bar Frame", reboot, new Vector2(0.08f, 0.16f), new Vector2(0.92f, 0.19f));
-            rFrame.gameObject.AddComponent<Image>().color = new Color(green.r, green.g, green.b, 0.35f);
-            var rInner = UiRect("Bar Inner", rFrame, Vector2.zero, Vector2.one);
-            rInner.offsetMin = new Vector2(4f, 4f);
-            rInner.offsetMax = new Vector2(-4f, -4f);
-            rInner.gameObject.AddComponent<Image>().color = Color.black;
-            var rFill = UiRect("Fill", rInner, Vector2.zero, new Vector2(0f, 1f));
-            rFill.gameObject.AddComponent<Image>().color = green;
-            reboot.gameObject.SetActive(false);
-
             var view = bg.gameObject.AddComponent<LoadingScreenView>();
             var so = new SerializedObject(view);
             so.FindProperty("loadingGroup").objectReferenceValue = loading.gameObject;
-            so.FindProperty("rebootGroup").objectReferenceValue = reboot.gameObject;
-            so.FindProperty("rebootTitle").objectReferenceValue = title;
-            so.FindProperty("rebootLog").objectReferenceValue = log;
-            so.FindProperty("rebootFill").objectReferenceValue = rFill;
             so.FindProperty("bar").objectReferenceValue = frame;
             so.FindProperty("fill").objectReferenceValue = fill;
             so.FindProperty("percentLabel").objectReferenceValue = label;

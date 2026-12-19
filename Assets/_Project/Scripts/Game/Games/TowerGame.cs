@@ -18,7 +18,7 @@ namespace Endless.Game
             const float Radius = 112f, Top = 660f / .9f, Goal = 660f, StepDepth = 60f, StepRise = 22f, StepThick = 13f;
             const float BuildZoom = 1.3f, TurnResponse = 4.2f, HoldSeconds = .72f, PopDelay = .075f, PopSpeed = 4.5f;
             const float CubeHalf = 21f, GrabRadius = 50f, FollowResponse = 16f, FlySpeed = 3.8f;
-            const float SnapDistance = 62f, DropDistance = 130f, WallMargin = 24f, WallHeight = 95f;
+            const float DropDistance = 130f, WallMargin = 24f;
             // Cubes and red blocks circle the bar in opposite directions. Heights are above eye level,
             // clear of the open steps, so a cube always has to be pulled down into place.
             const float OrbitSpeed = .7f, OrbitHurry = 2.4f, OrbitRadius = 285f;
@@ -237,9 +237,14 @@ namespace Endless.Game
                     return;
                 }
                 grabbed = hit;
-                if (hit != null) g.Press(x, y);
                 g.synth.Note(hit != null ? 270f : 190f, .12f, .06f, hit != null ? 540f : 150f);
             }
+
+            /// <summary>Whether a cube let go here goes into place.</summary>
+            bool Lands(Vector2 at, Vector2 slot) =>
+                (at - slot).magnitude < DropDistance || Mathf.Abs(at.x) < (Radius * BuildZoom + WallMargin) * 1.2f && Mathf.Abs(at.y - slot.y) < DropDistance;
+            // The cube trails behind the pointer, so either of them may be there.
+            bool Landing(Vector2 slot) => Lands(new Vector2(grabbed.x, grabbed.y), slot) || Lands(cursor, slot);
 
             void Drop(bool near)
             {
@@ -254,6 +259,8 @@ namespace Endless.Game
                     cube.oy = cube.y - spot.y;
                     return;
                 }
+                // Letting go is what is timed against the music.
+                g.Press(cube.x, cube.y);
                 cubes.Remove(cube);
                 flying = cube;
                 cube.sx = cube.x;
@@ -293,10 +300,8 @@ namespace Endless.Game
                     grabbed.x = Mix(grabbed.x, cursor.x, follow);
                     grabbed.y = Mix(grabbed.y, cursor.y, follow);
                     grabbed.k = Mix(grabbed.k, BuildZoom * 1.1f, follow);
-                    float away = new Vector2(grabbed.x - slot.x, grabbed.y - slot.y).magnitude, dy = Mathf.Abs(grabbed.y - slot.y);
-                    float wall = Radius * BuildZoom + WallMargin, dx = Mathf.Abs(grabbed.x);
-                    if (away < SnapDistance || dx < wall && dy < WallHeight) Drop(true);
-                    else if (g.contact == null && !byKey) Drop(away < DropDistance || dx < wall * 1.2f && dy < DropDistance);
+                    // It stays in hand until the button is let go (or the key pressed again).
+                    if (g.contact == null && !byKey) Drop(Landing(slot));
                 }
                 if (flying != null)
                 {
@@ -627,7 +632,7 @@ namespace Endless.Game
                     cv.Save();
                     cv.Alpha *= shown;
                     var slot = camera.Project(SectionCentre(built));
-                    bool near = new Vector2(grabbed.x - slot.x, grabbed.y - slot.y).magnitude < DropDistance;
+                    bool near = Landing(slot);
                     cv.Dashed(grabbed.x, grabbed.y, slot.x, slot.y, near ? Paper : Mint, 2f, 8f, 6f, -time * 48f);
                     g.Brackets(slot.x, slot.y, 96f + 8f * beat, 80f + 8f * beat, near ? Paper : Green, 16f);
                     cv.Restore();
