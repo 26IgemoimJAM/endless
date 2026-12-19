@@ -11,13 +11,23 @@ namespace Endless.Game
         [SerializeField] AudioClip bgm;
         [Tooltip("Tempo of the BGM clip.")]
         [SerializeField] float bgmBpm = 115f;
+        [Tooltip("Sound offset (s): moves everything that follows the beat (pulses, obstacles, presses, transitions, the final burst) against the music. Raise it if the picture is ahead of the sound, lower it if it lags. Can be tuned while playing, but Unity drops changes made in play mode, so note the value.")]
+        [SerializeField, Range(-.3f, .3f)] float soundOffset = 0f;
         [Tooltip("Time of the clip's first beat (s). Playback starts here so the first beat hits with the burst.")]
-        [SerializeField] float bgmFirstBeat = .521f; // as Unity decodes it (51 ms later than ffmpeg)
+        [SerializeField] float bgmFirstBeat = .601f; // the attack of the first kick, as Unity decodes it (51 ms later than ffmpeg)
+        [Tooltip("Beats from the first one to the final hit of the clip; only silence follows.")]
+        [SerializeField] int bgmLastBeat = 337;
+        [Tooltip("While the games go on, the music jumps from this beat back by so many beats, so it never runs out.")]
+        [SerializeField] int bgmLoopFrom = 304, bgmLoopBack = 240;
         [SerializeField, Range(0f, 1f)] float bgmVolume = .6f;
         [Tooltip("How much the play field grows on a beat.")]
         [SerializeField] float beatScale = .022f;
 
-        AudioSource music;
+        /// <summary>The source that leads, and the one it is crossfading from.</summary>
+        AudioSource music, fading;
+        /// <summary>Volume of both, and progress of the crossfade between them.</summary>
+        float musicLevel = 1f, musicBlend = 1f;
+        float blendWait, blendTime;
         Bloom bloom;
         readonly object musicTag = new object();
         /// <summary>1 right on a beat, decaying to 0 before the next one.</summary>
@@ -36,19 +46,89 @@ namespace Endless.Game
 
         void BuildMusic()
         {
-            music = gameObject.AddComponent<AudioSource>();
-            music.clip = bgm;
+            AudioSource Source()
+            {
+                var source = gameObject.AddComponent<AudioSource>();
+                source.clip = bgm;
+                source.loop = true;
+                source.playOnAwake = false;
+                source.spatialBlend = 0f;
+                source.volume = bgmVolume;
+                return source;
+            }
+            music = Source();
+            fading = Source();
+        }
+
+        /// <summary>Where in the clip the first beat counts as heard.</summary>
+        float FirstBeat => bgmFirstBeat + soundOffset;
+        double BeatTime(double beat) => FirstBeat + beat * 60.0 / bgmBpm;
+
+        void MixMusic()
+        {
+            music.volume = bgmVolume * musicLevel * Mathf.Sin(musicBlend * Mathf.PI / 2f);
+            fading.volume = bgmVolume * musicLevel * Mathf.Cos(musicBlend * Mathf.PI / 2f);
+            music.mute = fading.mute = synth.Muted;
+        }
+
+        /// <summary>
+        /// Crossfades to another place of the clip. A shift by whole beats goes unnoticed: the new source is
+        /// started by the audio clock, so both run exactly in step.
+        /// </summary>
+        void ShiftMusic(double seconds, float fade)
+        {
+            const double lead = .2;
+            double to = Heard + lead + seconds;
+            (music, fading) = (fading, music);
+            music.Stop();
+            music.pitch = 1f;
             music.loop = true;
-            music.playOnAwake = false;
-            music.spatialBlend = 0f;
-            music.volume = bgmVolume;
+            music.timeSamples = (int)(to * bgm.frequency);
+            musicBlend = 0f;
+            MixMusic();
+            music.PlayScheduled(AudioSettings.dspTime + lead);
+            lastHeard = Heard; // the beat clock runs on until the new source is heard
+            blendWait = (float)lead;
+            blendTime = fade;
+        }
+
+        void BlendMusic(float dt)
+        {
+            if (musicBlend >= 1f) return;
+            if (blendWait > 0f) { blendWait -= dt; return; }
+            musicBlend = Mathf.Min(1f, musicBlend + dt / blendTime);
+            if (musicBlend >= 1f) fading.Stop();
+        }
+
+        /// <summary>
+        /// Moves to the close of the clip, keeping the place in the bar, so that its final hit sounds after at
+        /// least this many seconds (and less than a bar more). Returns how long that will take.
+        /// </summary>
+        float CueFinale(float atLeast)
+        {
+            double bar = 240.0 / bgmBpm, last = BeatTime(bgmLastBeat), left = last - Heard;
+            double wanted = atLeast + (left - atLeast) - System.Math.Floor((left - atLeast) / bar) * bar;
+            ShiftMusic(left - wanted, .9f);
+            music.loop = false;
+            return (float)wanted;
+        }
+
+        /// <summary>Seconds until the final hit of the clip.</summary>
+        float FinaleIn => (float)(BeatTime(bgmLastBeat) - Heard);
+
+        void StopSources()
+        {
+            if (!HasBgm) return;
+            music.Stop();
+            fading.Stop();
+            musicBlend = 1f;
         }
 
         /// <summary>How long before the burst the music must start for its first beat to hit with it.</summary>
-        public float MusicLead => HasBgm ? bgmFirstBeat : 0f;
+        public float MusicLead => HasBgm ? FirstBeat : 0f;
 
         /// <summary>True once the cued music has reached its first beat (or there is nothing to wait for).</summary>
-        public bool MusicOnFirstBeat => !HasBgm || !music.isPlaying || Heard >= bgmFirstBeat;
+        public bool MusicOnFirstBeat => !HasBgm || !music.isPlaying || Heard >= FirstBeat;
 
         /// <summary>Starts the music from the top, <see cref="MusicLead"/> ahead of the burst.</summary>
         public void CueMusic() => StartMusic(0f);
@@ -57,8 +137,10 @@ namespace Endless.Game
         {
             if (!HasBgm) return;
             tw.Kill(musicTag);
-            music.volume = bgmVolume;
-            music.mute = synth.Muted;
+            StopSources();
+            musicLevel = 1f;
+            MixMusic();
+            music.loop = true;
             music.pitch = 1f;
             music.time = at;
             music.Play();
@@ -69,9 +151,9 @@ namespace Endless.Game
         {
             if (!HasBgm || !music.isPlaying) return;
             tw.Kill(musicTag);
-            if (fade <= 0f) { music.Stop(); return; }
-            float from = music.volume;
-            tw.Run(musicTag, fade, Ease.Power2In, k => music.volume = from * (1f - k), () => music.Stop());
+            if (fade <= 0f) { StopSources(); return; }
+            float from = musicLevel;
+            tw.Run(musicTag, fade, Ease.Power2In, k => musicLevel = from * (1f - k), StopSources);
         }
 
         void UpdateBeat()
@@ -81,29 +163,32 @@ namespace Endless.Game
             beats += (playingMusic ? Time.unscaledDeltaTime : Time.deltaTime) * BeatBpm / 60.0;
             if (playingMusic)
             {
+                BlendMusic(Time.unscaledDeltaTime);
+                MixMusic();
+                if (mode != EndingId && musicBlend >= 1f && Heard > BeatTime(bgmLoopFrom) - .3) ShiftMusic(-bgmLoopBack * 60.0 / bgmBpm, .5f);
                 // The audio position only advances in buffer-sized steps, so pull the phase gently.
                 double heard = Heard;
                 if (heard != lastHeard)
                 {
-                    double off = (heard - bgmFirstBeat) * bgmBpm / 60.0 - beats;
+                    double off = (heard - FirstBeat) * bgmBpm / 60.0 - beats;
                     off -= System.Math.Round(off);
                     beats += lastHeard < 0 ? off : off * .08;
                     lastHeard = heard;
                 }
-                if (heard >= bgmFirstBeat - .02)
+                if (heard >= FirstBeat - .02)
                 {
                     float into = (float)(beats - System.Math.Floor(beats + .02)) + .02f; // a hair early feels on time
-                    pulse = Mathf.Exp(-into * 6f) * (music.volume / Mathf.Max(.001f, bgmVolume));
+                    pulse = Mathf.Exp(-into * 6f) * musicLevel;
                 }
             }
-            if (bloom != null) bloom.intensity.value = .85f + .55f * pulse;
+            if (bloom != null) bloom.intensity.value = .85f + .55f * pulse + .45f * grooveGlow;
         }
 
         /// <summary>The beat's swell, applied around the play field's centre.</summary>
         void ApplyBeat()
         {
-            if (pulse <= 0f) return;
-            float s = 1f + beatScale * pulse;
+            float s = 1f + beatScale * (pulse + .9f * grooveGlow * grooveGlow);
+            if (s <= 1f) return;
             cv.Scale(s, s, s);
         }
 

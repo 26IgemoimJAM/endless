@@ -237,6 +237,7 @@ namespace Endless.Game
                     return;
                 }
                 grabbed = hit;
+                if (hit != null) g.Press(x, y);
                 g.synth.Note(hit != null ? 270f : 190f, .12f, .06f, hit != null ? 540f : 150f);
             }
 
@@ -265,6 +266,8 @@ namespace Endless.Game
                 if (phase == Phase.Ready) phase = Phase.Climb;
                 if (phase != Phase.Climb) return;
                 speed = Mathf.Min(ClimbTop, speed + ClimbPush);
+                var spot = g.heroSpot ?? Vector3.zero;
+                g.Press(spot.x, spot.y);
                 // Rounded to a few pitches: the synth renders and keeps one clip per note.
                 float pitch = Mathf.Pow(2f, Mathf.Round(speed / ClimbTop * 12f) / 12f);
                 g.synth.Note(220f * pitch, .1f, .05f, 330f * pitch);

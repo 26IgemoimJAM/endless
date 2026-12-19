@@ -37,6 +37,8 @@ namespace Endless.Game
         public int facing = 1;
         public float destinationFill, progress;
         bool solved, connected, dirty;
+        /// <summary>The water has a way out, unless another pipe is turned.</summary>
+        public bool Connected => solved || connected;
         float completeT, accumulator;
 
         static int Rotate(int mask, int rot)
@@ -118,10 +120,12 @@ namespace Endless.Game
         }
 
         /// <summary>Queue a walk-and-turn; clicking a distant pipe cannot turn it immediately.</summary>
-        public void RequestTurn(int r, int c)
+        /// <summary>False if there is nothing to turn there.</summary>
+        public bool RequestTurn(int r, int c)
         {
-            if (solved || r < 0 || r >= Rows || c < 0 || c >= Cols || tiles[r, c].turnT > 0f) return;
+            if (solved || r < 0 || r >= Rows || c < 0 || c >= Cols || tiles[r, c].turnT > 0f) return false;
             target = (r, c);
+            return true;
         }
 
         void Turn(int r, int c)
@@ -214,15 +218,22 @@ namespace Endless.Game
         /// <summary>Walk to the valves and turn pipes until the water runs from the bar to the outlet.</summary>
         class PipeGame : Mini
         {
+            public const float Limit = 30f;
             const float Size = PipePuzzle.Size, Left = -Size * PipePuzzle.Cols / 2f, Top = -Size * PipePuzzle.Rows / 2f;
             readonly PipePuzzle model = new PipePuzzle();
             public PipeGame(EndlessGame game) : base(game) { }
+            public override bool ClockStopped => model.Connected;
 
-            public override void Down(float x, float y) => model.RequestTurn(Mathf.FloorToInt((y - Top) / Size), Mathf.FloorToInt((x - Left) / Size));
+            public override void Down(float x, float y) => Turn(Mathf.FloorToInt((y - Top) / Size), Mathf.FloorToInt((x - Left) / Size));
+
+            void Turn(int r, int c)
+            {
+                if (model.RequestTurn(r, c)) g.Press(Left + (c + .5f) * Size, Top + (r + .5f) * Size);
+            }
 
             public override void Key(KeyCode k)
             {
-                if ((k == KeyCode.E || Accept(k)) && model.nearby != null) model.RequestTurn(model.nearby.Value.r, model.nearby.Value.c);
+                if ((k == KeyCode.E || Accept(k)) && model.nearby != null) Turn(model.nearby.Value.r, model.nearby.Value.c);
             }
 
             public override void Update(float dt)

@@ -114,16 +114,20 @@ namespace Endless.Game
             return -1;
         }
 
-        void DrawMenu()
+        /// <summary>Draws on a plane this far (m) in front of the camera, where one unit covers `scale` pixels.</summary>
+        void FaceScreen(float distance)
         {
-            if (!MenuAvailable || cameraBlend < .999f) return;
-            // A plane 4 m in front of the camera, where one unit covers `scale` pixels.
-            const float distance = 4f;
             float size = 2f * distance * Mathf.Tan(cam.fieldOfView * .5f * Mathf.Deg2Rad) / h * scale;
             var t = cam.transform;
             var world = Matrix4x4.TRS(t.position + t.forward * distance, t.rotation, Vector3.one * size);
-            cv.Save();
             cv.SetMatrix(neonRenderer.transform.worldToLocalMatrix * world);
+        }
+
+        void DrawMenu()
+        {
+            if (!MenuAvailable || cameraBlend < .999f) return;
+            cv.Save();
+            FaceScreen(4f);
 
             var toggle = ToggleRect;
             bool hot = menuOpen || toggle.Contains(menuMouse);

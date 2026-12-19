@@ -10,6 +10,7 @@ namespace Endless.Game
         /// across them in short steps, so narrow strokes cannot be skipped.</summary>
         class PathGame : Mini
         {
+            public const float Limit = 30f;
             const float Floor = -42f, Ink = 960f;
             readonly List<(Vector2 a, Vector2 b)> strokes = new List<(Vector2, Vector2)>();
             float remaining = Ink, x, y, vy, warning, landed = -1f;

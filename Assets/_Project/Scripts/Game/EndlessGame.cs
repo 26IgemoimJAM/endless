@@ -196,6 +196,7 @@ namespace Endless.Game
                 HandleInput();
                 tw.Tick(dt);
                 Step(dt);
+                UpdateGroove(dt);
             }
             UpdateCursor();
             UpdateCamera(dt);
@@ -257,7 +258,7 @@ namespace Endless.Game
         {
             tw.KillAll();
             synth.StopAll();
-            if (HasBgm) music.Stop();
+            StopSources();
             State("idle");
             menuOpen = false;
             UpdateCursor();
@@ -336,7 +337,7 @@ namespace Endless.Game
             if (Input.GetKeyDown(KeyCode.M))
             {
                 synth.Muted = !synth.Muted;
-                if (HasBgm) music.mute = synth.Muted;
+                if (HasBgm) MixMusic();
                 synth.Note(660f);
             }
             if (mode == "burst" || mode == "idle" || mode == EndingId || menuUsed) return;
@@ -410,6 +411,7 @@ namespace Endless.Game
                 Toggle(i);
                 Burst(i * 102 - 342, -103, 13);
                 synth.Note(330f * Mathf.Pow(2f, i / 7f), .3f, .09f);
+                Press(i * 102 - 342, -103f);
                 for (int j = Mathf.Max(0, i - 1); j <= Mathf.Min(6, i + 1); j++)
                 {
                     int k = j;
@@ -492,6 +494,7 @@ namespace Endless.Game
             sparks.Clear();
             shards.Clear();
             ResetEnding();
+            ResetGroove();
         }
 
         void Restart()
@@ -655,7 +658,7 @@ namespace Endless.Game
             if (stage != null && mode != "lost" && mode != "over" && mode != "retry" && mode != "off" && mode != "idle") PlayNotes();
             if (Playing || mode == "fall")
             {
-                elapsed += dt;
+                if (!MiniActive || !mini.ClockStopped) elapsed += dt;
 #if UNITY_EDITOR
                 if (DebugNoTimeLimit && limit > 0f) elapsed = Mathf.Min(elapsed, limit * .4f);
 #endif

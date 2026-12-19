@@ -5958,9 +5958,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d8ebf0750faa38043909b39b498dec59, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Endless.Game.EndlessGame
+  grooveWindow: 0.1
+  grooveLatency: 0.03
   bgm: {fileID: 8300000, guid: be8f3f61deeb7034bae73f78178d66a6, type: 3}
   bgmBpm: 115
-  bgmFirstBeat: 0.521
+  bgmFirstBeat: 0.601
+  bgmLastBeat: 337
+  bgmLoopFrom: 304
+  bgmLoopBack: 240
   bgmVolume: 0.6
   beatScale: 0.022
   neonMaterial: {fileID: 2100000, guid: 0ef33b9dd9be1c040bb5d8c78078c2f8, type: 2}
@@ -6274,6 +6279,12 @@ MonoBehaviour:
   rebootDuration: 5
   rebootHold: 1.1
   pullBackDuration: 2.6
+  whiteHold: 0.8
+  endingPullBack: 3.4
+  monitorOffAt: 5
+  monitorOffDuration: 1.2
+  spinnerAt: 7
+  endingDuration: 10
 --- !u!4 &1360435702
 Transform:
   m_ObjectHideFlags: 0

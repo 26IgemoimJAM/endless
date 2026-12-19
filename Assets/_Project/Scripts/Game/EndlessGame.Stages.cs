@@ -62,6 +62,8 @@ namespace Endless.Game
             public virtual void Key(KeyCode k) { }
             public abstract void Update(float dt);
             public virtual void Draw() { }
+            /// <summary>Nothing left to do but watch it finish: the time limit waits.</summary>
+            public virtual bool ClockStopped => false;
             public virtual void Render(in CourseView view) { }
         }
 
@@ -78,8 +80,8 @@ namespace Endless.Game
             Add(new Stage { id = "lights", name = "전구 켜기", limit = 17f, timerY = 237f, anchor = At(-36f, 141f, 76f), setup = PrepareLamps, draw = Lamps });
             Add(new Stage { id = "arrows", name = "화살표 따라 누르기", limit = 10f, anchor = At(CellX(0), -88f, 84f), setup = PrepareRow, draw = DrawRow });
             Add(new Stage { id = "hammer", name = "망치로 블록 치기", limit = 18f, fill = HammerGame.Start, timerY = 260f, anchor = At(HammerGame.HeroX, HammerGame.PatrolTop + 3f, HammerGame.HeroHeight), create = () => new HammerGame(this) });
-            Add(new Stage { id = "path", name = "길 그리기", anchor = At(-328f, -66f, 46f), create = () => new PathGame(this) });
-            Add(new Stage { id = "pipes", name = "배관 연결", anchor = At(-231f, 8f, 52f), create = () => new PipeGame(this) });
+            Add(new Stage { id = "path", name = "길 그리기", limit = PathGame.Limit, anchor = At(-328f, -66f, 46f), create = () => new PathGame(this) });
+            Add(new Stage { id = "pipes", name = "배관 연결", limit = PipeGame.Limit, timerY = 200f, anchor = At(-231f, 8f, 52f), create = () => new PipeGame(this) });
             Add(new Stage
             {
                 id = "maze", name = "3D 미로 탈출", is3D = true, limit = MazeGame.Limit, fill = .9f, timerY = -284f, selectSeconds = MazeGame.SelectSeconds,
@@ -88,7 +90,7 @@ namespace Endless.Game
             });
             Add(new Stage
             {
-                id = "runner", name = "자동 러너", is3D = true, backdrop = true, anchor = At(0f, 87f, 114f), create = () => new RunnerGame(this),
+                id = "runner", name = "자동 러너", is3D = true, backdrop = true, limit = RunnerGame.Limit, timerY = -284f, anchor = At(0f, 87f, 114f), create = () => new RunnerGame(this),
                 transition = new Transition { enter = "stand", again = "unfold", exit = "fold", enterBeats = 2f },
             });
             Add(new Stage

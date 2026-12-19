@@ -201,6 +201,7 @@ namespace Endless.Game
                 HopTo(OnTop(target));
                 var c = Camera(playView).Project(target.Foot + new Vector3(0f, Cell / 2f, 0f));
                 g.Burst(c.x, c.y, blocks.Count % PerLayer == 0 ? 34 : 12);
+                g.Press(c.x, c.y);
                 float pitch = Mathf.Pow(2f, 2f * blocks.Count / Total);
                 g.synth.Note(220f * pitch, .16f, .08f, 330f * pitch);
                 if (blocks.Count % PerLayer == 0) g.synth.Note(440f * pitch, .3f, .07f, 660f * pitch, .08f);

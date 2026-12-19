@@ -9,6 +9,8 @@ namespace Endless.Game
         /// It projects its own world onto the play plane, so the camera looks straight at it.</summary>
         class RunnerGame : Mini
         {
+            // A clean run takes about 13 seconds at any tempo, and each hit costs about two more.
+            public const float Limit = 26f;
             const float CourseLength = 10400f, FirstObstacle = 1000f, WaveSpacing = 760f, CruiseSpeed = 760f, ProgressSpeed = 70f;
             const float Acceleration = 6.5f, LaneResponse = 16f, JumpSpeed = 455f, Gravity = 1360f, JumpClearance = 44f, CrouchMaxJump = 5f;
             const float HitFront = 40f, HitBack = 36f, FadeSeconds = .26f, LaneTolerance = .46f, Invulnerable = 1.15f, ShakeSeconds = .32f;
@@ -297,6 +299,8 @@ namespace Endless.Game
             {
                 cv.Save();
                 cv.Alpha *= Smooth((open - .44f) / .56f);
+                // They hop on the beat. Only the picture does: what counts as a hit stays the same.
+                float bounce = g.BeatBounce(), hop = 9f * Mathf.Max(0f, bounce), tall = 1f + .16f * bounce, half = 50f * (1f - .07f * bounce);
                 for (int i = obstacles.Count - 1; i >= 0; i--)
                 {
                     var o = obstacles[i];
@@ -306,7 +310,7 @@ namespace Endless.Game
                     if (z > 2850f || z <= -Cam + 1f) continue;
                     float ox = o.lane * Spacing;
                     bool low = o.kind == Kind.Low, high = o.kind == Kind.High;
-                    float bottom = high ? 47f : 0f, top = low ? 39f : high ? 100f : 152f, l = ox - 50f, r = ox + 50f, k = Focal / (Cam + z);
+                    float bottom = (high ? 47f : 0f) + hop, top = bottom + (low ? 39f : high ? 53f : 152f) * tall, l = ox - half, r = ox + half, k = Focal / (Cam + z);
                     cv.Save();
                     cv.Alpha *= Clamp((2850f - z) / 600f) * (1f - Smooth(o.fade));
                     RoadStrip(l, r, z, z + 65f, Hex(0x64271f));
@@ -322,7 +326,7 @@ namespace Endless.Game
                     Quad(Project(l, bottom, z), Project(r, bottom, z), tr, tl, Hex(0x401714), Coral, Mathf.Max(1f, k * 2.6f));
                     var mid = Project(ox, (top + bottom) / 2f, z);
                     cv.Translate(mid.x, mid.y);
-                    cv.Scale(k, k);
+                    cv.Scale(k * half / 50f, k * tall);
                     if (low || high)
                         for (int a = -30; a <= 30; a += 30) g.ArrowIcon(low ? 1 : 2, a, 0f, 10f, Coral);
                     else

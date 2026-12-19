@@ -67,6 +67,7 @@ namespace Endless.Game
                 if (age < Swing || cleared == Blocks) return;
                 aligned = InReach;
                 age = 0f;
+                g.Press(HeroX, PatrolY(travel));
             }
 
             public override void Update(float dt)
@@ -97,12 +98,14 @@ namespace Endless.Game
                 else travel += Mathf.Max(0f, dt - (Swing - last));
             }
 
-            void Obstacle(float px, float py, bool active, bool isReady = false)
+            void Obstacle(float px, float py, bool active, bool isReady = false, float bounce = 0f)
             {
                 cv.Save();
                 cv.Translate(px, py, -10f);
+                // Taller and slimmer on the beat, within the gaps around it.
+                cv.Scale(1f - .05f * bounce, 1f + .1f * bounce);
                 cv.Slab(-BlockWidth / 2f, -BlockHeight / 2f, BlockWidth, BlockHeight, 7f, 10f, Hex(active ? 0x492328 : 0x28191c), Hex(0x6f3f42));
-                cv.StrokeRect(-BlockWidth / 2f, -BlockHeight / 2f, BlockWidth, BlockHeight, 7f, isReady ? Mint : active ? Coral : Hex(0x6f3f42), isReady ? 3.5f : active ? 2.5f : 1.5f);
+                cv.StrokeRect(-BlockWidth / 2f, -BlockHeight / 2f, BlockWidth, BlockHeight, 7f, isReady ? Mint : active ? Coral : Hex(0x6f3f42), (isReady ? 3.5f : active ? 2.5f : 1.5f) + 1.5f * Mathf.Max(0f, bounce));
                 for (int side = -1; side <= 1; side += 2)
                     for (int e = -1; e <= 1; e += 2)
                         cv.Circle(side * (BlockWidth / 2f - 12f), e * (BlockHeight / 2f - 12f), 2.8f, Hex(active ? 0xff9c85 : 0x7f4b4a), 12);
@@ -192,7 +195,7 @@ namespace Endless.Game
                 bool final = hit && row == Blocks - 1;
                 float level = PatrolY(travel), feet = level + 45f, rail = HeroX - 32f, wall = X - Width / 2f;
 
-                for (int i = cleared + (hit ? 1 : 0); i < Blocks; i++) Obstacle(X, Row(i), i == cleared, isReady && i == cleared);
+                for (int i = cleared + (hit ? 1 : 0); i < Blocks; i++) Obstacle(X, Row(i), i == cleared, isReady && i == cleared, g.BeatBounce());
                 if (hit && flying < 1f)
                 {
                     cv.Save();

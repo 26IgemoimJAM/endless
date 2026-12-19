@@ -486,6 +486,8 @@ namespace Endless.Game
             void Obstacles(bool passed)
             {
                 float alpha = cv.Alpha;
+                // They swell on the beat, to the sides that do not touch the corridor's edges. What counts as a hit stays the same.
+                float bounce = g.BeatBounce(), glow = .5f * Mathf.Max(0f, bounce);
                 for (int i = obstacles.Count - 1; i >= 0; i--)
                 {
                     var o = obstacles[i];
@@ -496,9 +498,12 @@ namespace Endless.Game
                     if (seen <= 0f) continue;
                     var c = Centre(o);
                     cv.Alpha = alpha * seen;
-                    Box(c.x - o.w / 2f, c.x + o.w / 2f, c.y - o.h / 2f, c.y + o.h / 2f, z, Z,
+                    bool across = o.w > 2f * SideX - 1f, upright = o.h > 2f * SideY - 1f;
+                    float w = o.w / 2f + (across ? 0f : 1.1f * bounce), h = o.h / 2f + (upright ? 0f : 1.1f * bounce);
+                    if (!across && !upright) c.y += .9f * Mathf.Max(0f, bounce);
+                    Box(c.x - w, c.x + w, c.y - h, c.y + h, z, Z,
                         Color.Lerp(Black, Hex(0x401714), deep), Color.Lerp(Black, Hex(0x742f2a), deep), Color.Lerp(Black, Hex(0xffb298), deep),
-                        Color.Lerp(Hex(0x742f2a), Coral, deep), Thin(z, 4f));
+                        Color.Lerp(Hex(0x742f2a), Glow(Coral, 1f + glow), deep), Thin(z, 4f + 3f * glow));
                 }
                 cv.Alpha = alpha;
             }

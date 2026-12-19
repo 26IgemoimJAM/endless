@@ -31,6 +31,13 @@ namespace Endless.Game
         static float Cos(float v) => Mathf.Cos(v);
 
         /// <summary>1 on a beat, 0 half way to the next.</summary>
+        /// <summary>A springy hop on each beat: up to 1 right on it, a little below 0 as it settles.</summary>
+        float BeatBounce()
+        {
+            float p = BeatPhase;
+            return p > .9f ? Sq((p - .9f) / .1f) : Mathf.Exp(-5f * p) * Cos(1.15f * Tau * p);
+        }
+
         float BeatKick() => Mathf.Pow(.5f + .5f * Cos(BeatPhase * Tau), 4f);
 
         // A negative stretch compresses the body. The first rebound is strong, then each

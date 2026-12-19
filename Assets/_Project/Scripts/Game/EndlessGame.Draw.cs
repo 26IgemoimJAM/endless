@@ -101,6 +101,7 @@ namespace Endless.Game
             if (fx.loss > 0f && !RebootOnFail) RetryIcon();
             DrawShards();
             DrawSparks(dt);
+            DrawGroove();
             cv.Alpha = 1f;
         }
 
@@ -526,6 +527,7 @@ namespace Endless.Game
             bool ok = aligned;
             State("fall");
             if (ok) block = piece.x;
+            Press((block * 40f - 28f) * unit / scale, -190f * unit / scale);
             synth.Note(490f, .16f, .06f, 120f);
             tw.Run(fallTag, .3f / rate, Ease.Power2In, v => fall = v, () =>
             {
@@ -695,6 +697,7 @@ namespace Endless.Game
             rowMiss = -1f;
             Burst(CellX(i), 0f, 12);
             synth.Note(330f * Mathf.Pow(2f, i / 7f), .24f, .085f);
+            Press(CellX(i), 0f);
             tw.Kill(kickTags[i]);
             tw.FromTo(kickTags[i], v => kicks[i] = v, 1f, 0f, .35f / rate, Ease.Power2Out);
             if (placed == Cells) Finish();

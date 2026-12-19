@@ -9,8 +9,9 @@ namespace Endless.Game
     public partial class EndlessGame
     {
         const string EndingId = "ending";
-        // Seconds: the runaway, a held breath, the flight at the camera, and the white once it has hit.
-        const float RunawayTime = 6.6f, BreathTime = .42f, ThrownTime = .75f, WhiteTime = .45f;
+        // Seconds: the runaway, a held breath (a beat), the flight at the camera, and the white once it has hit.
+        // The runaway stretches a little so that the burst falls on the final hit of the music.
+        const float RunawayTime = 6.6f, BreathTime = 60f / 115f, ThrownTime = .75f, WhiteTime = .45f;
         const float BoomAt = RunawayTime + BreathTime, StuckAt = BoomAt + ThrownTime, WhiteAt = StuckAt + WhiteTime;
         // Where the leap of the transition comes down: feet and height.
         const float PanicY = 195f, PanicTall = 134f;
@@ -19,6 +20,8 @@ namespace Endless.Game
         public System.Action Ended;
 
         float endClock, endPhase;
+        /// <summary>Seconds to the burst: in all, and from now on.</summary>
+        float boomTotal, boomIn;
         /// <summary>How much of the bar's gap is left; the runaway halves it over and over.</summary>
         float gapLeft = 1f;
         bool boomed, stuck, whitened;
@@ -34,7 +37,6 @@ namespace Endless.Game
             gapLeft = 1f;
             boomed = stuck = whitened = false;
             bits.Clear();
-            if (music != null) music.pitch = 1f;
         }
 
         /// <summary>0 calm, 1 right before the burst. It creeps in during the transition that leads here.</summary>
@@ -63,14 +65,37 @@ namespace Endless.Game
             State(EndingId);
             bridge.at = 2f;
             lastNine = Nines;
-            synth.Note(62f, RunawayTime, .1f, 620f);
-            synth.Note(1240f, RunawayTime, .016f, 3100f, .4f, Wave.Triangle);
+            finale = HasBgm && music.isPlaying;
+            boomTotal = boomIn = finale ? CueFinale(6.1f) : BoomAt;
+            finaleHeard = finale ? Heard : 0; // it stands still until the new source starts
+            float runaway = Mathf.Round((boomTotal - BreathTime) * 10f) / 10f;
+            synth.Note(62f, runaway, .1f, 620f);
+            synth.Note(1240f, runaway, .016f, 3100f, .4f, Wave.Triangle);
+        }
+
+        /// <summary>The music plays its closing bars, and the countdown to the burst follows it.</summary>
+        bool finale;
+        double finaleHeard;
+
+        void CountDown(float dt)
+        {
+            if (boomed) { endClock += dt; return; }
+            boomIn -= dt;
+            if (finale && music.isPlaying && Heard != finaleHeard)
+            {
+                finaleHeard = Heard;
+                // Like the beat clock: the position comes in steps, so pull gently unless a frame got lost.
+                float off = FinaleIn - boomIn;
+                boomIn += Mathf.Abs(off) > .06f ? off : off * .15f;
+            }
+            float clock = boomIn <= BreathTime ? BoomAt - boomIn : RunawayTime * (1f - (boomIn - BreathTime) / (boomTotal - BreathTime));
+            endClock = Mathf.Max(endClock, clock);
         }
 
         void UpdateEnding(float dt)
         {
             float before = endClock;
-            endClock += dt;
+            CountDown(dt);
             float t = endClock;
             if (t < RunawayTime)
             {
@@ -80,7 +105,6 @@ namespace Endless.Game
                 shake = 1.5f * u;
                 chroma.intensity.value = .08f + .5f * u * u;
                 lens.intensity.value = -.22f * u * u;
-                if (HasBgm) music.pitch = 1f + .3f * u;
                 // A tick for every new nine, as long as they can be told apart.
                 int nine = Mathf.FloorToInt(NineCount());
                 if (nine > lastNine && t >= nextTick)
@@ -93,9 +117,8 @@ namespace Endless.Game
             }
             if (before < RunawayTime)
             {
-                // Everything holds still for a moment, also the sound.
+                // Everything holds still for the last beat; only the music goes on to its final hit.
                 shake = 0f;
-                StopMusic(0f);
                 synth.StopAll();
             }
             if (t >= BoomAt && !boomed) Boom();
