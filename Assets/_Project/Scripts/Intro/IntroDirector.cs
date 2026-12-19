@@ -16,10 +16,12 @@ namespace Endless.Intro
     ///    bursts and the 3D bar of <see cref="EndlessGame"/> leaps out to start the game.
     /// 5. On a game over the screen switches off, the monitor shows a reboot screen while the
     ///    camera pulls back into the room, and the loading starts again from 0 %.
+    /// 6. After the ending the view is white: that is the monitor, as the camera pulling back shows.
+    ///    It goes dark, shows a spinner, and then the loading starts again from 0 %.
     /// </summary>
     public class IntroDirector : MonoBehaviour
     {
-        enum Phase { FadeIn, Loading, Waiting, Zooming, Handoff, FullScreen, Charging, Peak, Done, Reboot }
+        enum Phase { FadeIn, Loading, Waiting, Zooming, Handoff, FullScreen, Charging, Peak, Done, Reboot, Ending }
 
         [Header("References")]
         [SerializeField] Camera cam;
@@ -69,6 +71,17 @@ namespace Endless.Intro
         [SerializeField] float rebootHold = 1.1f;
         [SerializeField] float pullBackDuration = 2.6f;
 
+        [Header("After the ending")]
+        [Tooltip("Time the white monitor fills the view before the camera pulls back.")]
+        [SerializeField] float whiteHold = .8f;
+        [SerializeField] float endingPullBack = 3.4f;
+        [Tooltip("When the white monitor starts to go dark, and how long that takes.")]
+        [SerializeField] float monitorOffAt = 5f;
+        [SerializeField] float monitorOffDuration = 1.2f;
+        [Tooltip("When the spinner shows up and when the loading bar replaces it.")]
+        [SerializeField] float spinnerAt = 7f;
+        [SerializeField] float endingDuration = 10f;
+
         Vector2 barRestPos;
         int lastPercent;
 
@@ -79,6 +92,9 @@ namespace Endless.Intro
         Quaternion startRot;
         float pushIn;   // 0..1 along start -> full-screen pose
         float zoomFrom;
+        /// <summary>Below 1 the full-screen pose is nearer to the monitor, so no edge of it can show.</summary>
+        float closeUp = 1f;
+        const float EndingCloseUp = .9f;
         float sway = 1f;
         float progress;
         DepthOfField dof;
@@ -94,7 +110,7 @@ namespace Endless.Intro
             var dofSource = dofVolume != null ? dofVolume : postVolume;
             if (dofSource != null && dofSource.profile != null)
                 dofSource.profile.TryGet(out dof);
-            if (game != null) game.GameOver = OnGameOver;
+            if (game != null) { game.GameOver = OnGameOver; game.Ended = OnEnded; }
 
             overlayGroup.alpha = 0f;
             overlayGroup.gameObject.SetActive(false);
@@ -230,10 +246,31 @@ namespace Endless.Intro
                     {
                         screenView.ShowReboot(false);
                         overlayView.ShowReboot(false);
-                        if (game != null) game.Synth.Note(660f, .16f, .05f, 660f, 0f, Wave.Triangle);
-                        totalTime = fadeInDuration;   // the slow push-in continues from RestPushIn
-                        Enter(Phase.Loading);
-                        SetProgress(0f);
+                        LoadAgain();
+                    }
+                    break;
+                }
+
+                case Phase.Ending:
+                {
+                    float white = 1f - Smooth((phaseTime - monitorOffAt) / monitorOffDuration);
+                    float spin = Smooth((phaseTime - spinnerAt) / .35f) * (1f - Smooth((phaseTime - endingDuration + .4f) / .3f));
+                    screenView.SetBlank(white, spin);
+                    // The white monitor already fills the view behind the overlay, so this only evens out
+                    // the tint; all that is seen of the change is the camera pulling back.
+                    overlayGroup.alpha = 1f - Smooth((phaseTime - .3f * whiteHold) / (.7f * whiteHold));
+                    if (phaseTime >= whiteHold && overlayGroup.gameObject.activeSelf) overlayGroup.gameObject.SetActive(false);
+                    float e = Smooth((phaseTime - whiteHold) / endingPullBack);
+                    pushIn = Mathf.Lerp(1f, RestPushIn, e);
+                    closeUp = Mathf.Lerp(EndingCloseUp, 1f, e);
+                    sway = e;
+                    if (postVolume != null) postVolume.weight = 1f;
+                    if (phaseTime >= endingDuration)
+                    {
+                        screenView.ShowBlank(false);
+                        overlayView.ShowBlank(false);
+                        ShowOverlayBacking(true);
+                        LoadAgain();
                     }
                     break;
                 }
@@ -242,18 +279,55 @@ namespace Endless.Intro
 
         float RestPushIn => Smooth(fadeInDuration / (fadeInDuration + loadDuration)) * slowPushIn;
 
-        /// <summary>Called by the game once its screen has switched off (the view is black).</summary>
-        void OnGameOver()
+        /// <summary>Back to the loading bar at 0 %, with the camera at rest.</summary>
+        void LoadAgain()
+        {
+            if (game != null) game.Synth.Note(660f, .16f, .05f, 660f, 0f, Wave.Triangle);
+            totalTime = fadeInDuration;   // the slow push-in continues from RestPushIn
+            Enter(Phase.Loading);
+            SetProgress(0f);
+        }
+
+        /// <summary>Back to the room's camera, right in front of the monitor and covered by the overlay.</summary>
+        void ShowRoom()
         {
             cam.enabled = true;
             if (postVolume != null) { postVolume.gameObject.SetActive(true); postVolume.weight = 0f; }
             if (dofVolume != null) dofVolume.gameObject.SetActive(true);
             pushIn = 1f;
             sway = 0f;
-            screenView.ShowReboot(true);
-            overlayView.ShowReboot(true);
             overlayGroup.gameObject.SetActive(true);
             overlayGroup.alpha = 1f;
+        }
+
+        /// <summary>The black behind the overlay's screen; it would darken the white while that fades.</summary>
+        void ShowOverlayBacking(bool on)
+        {
+            var black = overlayGroup.transform.Find("Black");
+            if (black != null) black.gameObject.SetActive(on);
+        }
+
+        /// <summary>Called by the game at the end of the ending (the view is white).</summary>
+        void OnEnded()
+        {
+            ShowRoom();
+            screenView.ShowBlank(true);
+            overlayView.ShowBlank(true);
+            ShowOverlayBacking(false);
+            closeUp = EndingCloseUp;
+            SetProgress(0f, false);
+            game.Hide();
+            // Ringing ears.
+            game.Synth.Note(3150f, 3.6f, .012f);
+            Enter(Phase.Ending);
+        }
+
+        /// <summary>Called by the game once its screen has switched off (the view is black).</summary>
+        void OnGameOver()
+        {
+            ShowRoom();
+            screenView.ShowReboot(true);
+            overlayView.ShowReboot(true);
             if (game != null)
             {
                 game.Hide();
@@ -324,7 +398,7 @@ namespace Endless.Intro
             float tanV = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
             float tanH = tanV * cam.aspect;
             // Smaller distance of the two so the screen covers both width and height.
-            float d = Mathf.Min(size.x * 0.5f / tanH, size.y * 0.5f / tanV) * fillFactor;
+            float d = Mathf.Min(size.x * 0.5f / tanH, size.y * 0.5f / tanV) * fillFactor * closeUp;
             d = Mathf.Max(d, cam.nearClipPlane * 1.5f);
 
             var forward = screen.forward;   // UI faces a viewer looking along +forward

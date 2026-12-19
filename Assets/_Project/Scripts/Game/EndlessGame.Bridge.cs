@@ -118,6 +118,12 @@ namespace Endless.Game
             float clock = Clamp((float)(beats - b.start), 0f, b.total);
             b.remaining = (b.total - clock) * 60f / BeatBpm;
             b.at = b.TimeAt(clock);
+            if (b.to.id == EndingId && b.at >= 2f)
+            {
+                ScrubBridge(b, 2f);
+                StartEnding();
+                return;
+            }
             if (mode == "change")
             {
                 if (stage.id == "pull") fx.separation = Clamp((float)((beats - b.pressed) / (b.start + 1.0 - b.pressed)));
@@ -136,6 +142,7 @@ namespace Endless.Game
         /// <summary>0 looks at the 3D bar from the side, 1 looks straight at the picture plane (3D games).</summary>
         float FlatView()
         {
+            if (destination != null && destination.id == EndingId) return 1f;
             if (bridge != null)
                 return Mathf.Lerp(bridge.from2.is3D ? 1f : 0f, bridge.to.is3D ? 1f : 0f, Smooth(bridge.at - 1f));
             if (stage == null || !stage.is3D) return 0f;

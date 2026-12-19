@@ -26,6 +26,12 @@ namespace Endless.Intro
 
         public RectTransform Bar => bar;
 
+        // The plain screen after the ending, with a spinner; built when it is first needed.
+        const int Ticks = 12;
+        Image blank;
+        CanvasGroup spinner;
+        readonly Image[] ticks = new Image[Ticks];
+
         static readonly string[] LogLines =
         {
             "> FATAL: THE REMAINING 10% COULD NOT BE LOADED",
@@ -61,6 +67,66 @@ namespace Endless.Intro
             if (rebootLog == null) return;
             int shown = Mathf.Min(LogLines.Length, 1 + Mathf.FloorToInt(rebootProgress * LogLines.Length));
             rebootLog.text = string.Join("\n", LogLines, 0, shown);
+        }
+
+        /// <summary>Covers the screen with one colour.</summary>
+        public void ShowBlank(bool on)
+        {
+            if (blank == null) { if (!on) return; BuildBlank(); }
+            blank.gameObject.SetActive(on);
+            // Nothing below it: it would show through while the overlay fades.
+            if (loadingGroup != null) loadingGroup.SetActive(!on);
+            if (TryGetComponent<Image>(out var background)) background.enabled = !on;
+            if (on) SetBlank(1f, 0f);
+        }
+
+        /// <param name="white">1 is white, 0 black.</param>
+        /// <param name="spin">Opacity of the spinner.</param>
+        public void SetBlank(float white, float spin)
+        {
+            if (blank == null) return;
+            blank.color = new Color(white, white, white, 1f);
+            spinner.alpha = spin;
+            float head = Time.unscaledTime * 1.1f;
+            for (int i = 0; i < Ticks; i++)
+            {
+                // A bright head that runs round clockwise, with a fading tail.
+                float behind = Mathf.Repeat(Mathf.Floor(head * Ticks) - i, Ticks) / Ticks;
+                var c = ticks[i].color;
+                c.a = Mathf.Lerp(1f, .08f, behind);
+                ticks[i].color = c;
+            }
+        }
+
+        void BuildBlank()
+        {
+            RectTransform Child(string name, Transform parent)
+            {
+                var go = new GameObject(name, typeof(RectTransform)) { layer = gameObject.layer };
+                var rt = (RectTransform)go.transform;
+                rt.SetParent(parent, false);
+                return rt;
+            }
+            var cover = Child("Blank", transform);
+            cover.anchorMin = Vector2.zero;
+            cover.anchorMax = Vector2.one;
+            cover.offsetMin = cover.offsetMax = Vector2.zero;
+            blank = cover.gameObject.AddComponent<Image>();
+            blank.raycastTarget = false;
+            var ring = Child("Spinner", cover);
+            ring.sizeDelta = Vector2.zero;
+            spinner = ring.gameObject.AddComponent<CanvasGroup>();
+            for (int i = 0; i < Ticks; i++)
+            {
+                var tick = Child("Tick", ring);
+                float angle = -360f * i / Ticks;
+                tick.sizeDelta = new Vector2(11f, 34f);
+                tick.localRotation = Quaternion.Euler(0f, 0f, angle);
+                tick.anchoredPosition = tick.localRotation * Vector3.up * 62f;
+                ticks[i] = tick.gameObject.AddComponent<Image>();
+                ticks[i].color = new Color(.22f, 1f, .36f);
+                ticks[i].raycastTarget = false;
+            }
         }
 
         static void SetFill(RectTransform rt, float value)

@@ -73,6 +73,14 @@ namespace Endless.Game
 
         void Draw(float dt)
         {
+            if (mode == EndingId)
+            {
+                DrawEnding();
+                DrawShards();
+                DrawSparks(dt);
+                cv.Alpha = 1f;
+                return;
+            }
             cv.Save();
             ApplyBeat();
             cv.Alpha = 1f - fx.loss * .88f;
@@ -110,7 +118,10 @@ namespace Endless.Game
                 cv.Save();
                 if (bridge.dives) cv.Alpha *= 1f - Smooth((bridge.at - 2.14f) / .38f);
                 if (bridge.leapAt > .32f) cv.Alpha *= Smooth((bridge.at - .95f) / .25f);
+                cv.Save();
+                Rattle(3f, 15f, .035f);
                 ProgressType(bridge.at, bridge.completed);
+                cv.Restore();
                 Orbit(bridge.at);
                 cv.Restore();
             }
@@ -120,6 +131,7 @@ namespace Endless.Game
             {
                 cv.Save();
                 cv.Alpha *= 1f - 2f * covered;
+                Rattle(7f, 13f, .03f);
                 DrawTrack();
                 cv.Restore();
             }
@@ -207,7 +219,7 @@ namespace Endless.Game
             float inset = Mix(7f - 2f * opened, HammerGame.Inset, shaft);
             float inside = length - 2f * inset;
             float end = length / 2f, top = -height / 2f;
-            float remaining = Mix(1f - fx.fill, 1f - destination.fill, p);
+            float remaining = Mix(1f - fx.fill, 1f - destination.fill, p) * gapLeft;
             float boundary = end - inset - inside * remaining;
 
             // Extend the already loaded portion out of view instead of drawing another bar.
@@ -232,14 +244,14 @@ namespace Endless.Game
                 // hand-off both the cap and the green edge match the course's projection.
                 float zoom = Mix(1f + .52f * push * Mathf.Pow(1f - p * p * p * p, 3f), (StandFront - StandTop) / (end - boundary), roll);
                 float pan = Mix(end - length * .14f * push * (1f - p), -StandTop, roll) - end * zoom;
-                ZoomTrails((boundary * zoom + pan) * .7f, reach - length, phase, push);
+                ZoomTrails((boundary * zoom + pan) * .7f, reach - length, phase + endPhase, push);
                 cv.Translate(pan, 0f);
                 cv.Scale(zoom, 1f);
                 // Successive outlines move past the camera on the two middle beats.
                 float outline = cv.Alpha;
                 for (int i = 0; i < 3; i++)
                 {
-                    float t = Clamp((phase - .13f * i) / .72f);
+                    float t = Clamp((Mathf.Repeat(phase + endPhase, 1.2f) - .13f * i) / .72f);
                     if (t <= 0f || t >= 1f) continue;
                     float spread = 12f * t + 164f * t * t, half = height * thickness / 2f + spread;
                     cv.Alpha = outline * emphasis * (1f - t) * .42f;
@@ -258,13 +270,15 @@ namespace Endless.Game
             if (fillWidth > 0f)
             {
                 float r = Mathf.Max(0f, radius - inset);
+                // Round off the end of the fill once it reaches into the cap.
+                float gap = inside * remaining, full = Clamp(r - gap, 0f, r);
                 float raise = 7f * solid3D;
                 cv.Translate(0f, 0f, -raise);
                 if (shaft > 0f) HammerLiquid(left + inset, boundary, top + inset, height - 2f * inset, r, shaft);
-                else cv.Slab(left + inset, top + inset, fillWidth, height - 2f * inset, r, 0f, 0f, r, raise, Glow(Green, 1.3f), Side);
+                else cv.Slab(left + inset, top + inset, fillWidth, height - 2f * inset, r, full, full, r, raise, Glow(Green, 1.3f), Side);
                 if (emphasis > 0f)
                 {
-                    cv.Alpha *= emphasis;
+                    cv.Alpha *= emphasis * Clamp(1f - 3.5f * full / Mathf.Max(r, 1f)); // it is square
                     var clear = Mint;
                     clear.a = 0f;
                     float shine = Mathf.Min(112f, fillWidth); // never past the start of a short fill

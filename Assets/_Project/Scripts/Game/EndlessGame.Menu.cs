@@ -33,7 +33,7 @@ namespace Endless.Game
             { "flight", "M12 4v13M12 7 2 12l3 5 7-4 7 4 3-5zM9 21l3-4 3 4" },
         };
 
-        bool MenuAvailable => mode != "burst" && mode != "idle" && mode != "load" && mode != "lost" && mode != "off" && mode != "over" && mode != "retry";
+        bool MenuAvailable => mode != "burst" && mode != EndingId && mode != "idle" && mode != "load" && mode != "lost" && mode != "off" && mode != "over" && mode != "retry";
 
         // Screen-aligned canvas units, origin at the centre.
         Rect ToggleRect => new Rect(w / scale / 2f - 16f - 190f, -h / scale / 2f + 14f, 190f, 36f);

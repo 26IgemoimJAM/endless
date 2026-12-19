@@ -339,7 +339,7 @@ namespace Endless.Game
                 if (HasBgm) music.mute = synth.Muted;
                 synth.Note(660f);
             }
-            if (mode == "burst" || mode == "idle" || menuUsed) return;
+            if (mode == "burst" || mode == "idle" || mode == EndingId || menuUsed) return;
 #if UNITY_EDITOR
             if (DebugIgnoreMouse) return;
 #endif
@@ -491,6 +491,7 @@ namespace Endless.Game
             ClearControls();
             sparks.Clear();
             shards.Clear();
+            ResetEnding();
         }
 
         void Restart()
@@ -646,8 +647,9 @@ namespace Endless.Game
             UpdateShards(dt);
             if (bridge != null)
             {
+                if (mode == EndingId) { UpdateEnding(dt); return; }
                 AdvanceBridge();
-                PlayNotes();
+                if (mode != EndingId) PlayNotes();
                 return;
             }
             if (stage != null && mode != "lost" && mode != "over" && mode != "retry" && mode != "off" && mode != "idle") PlayNotes();

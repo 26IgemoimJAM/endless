@@ -7,18 +7,19 @@ namespace Endless.Game
     // The list of games and the order they are played in (stage-order.js and the stage tables).
     public partial class EndlessGame
     {
-        /// <summary>Played once from the first loading bar. Keep at least one flat game at the front.</summary>
-        static readonly string[] once = { "pull", "drop", "lights", "arrows", "hammer", "path", "pipes" };
-        /// <summary>Repeated forever afterwards.</summary>
-        static readonly string[] loop = { "maze", "runner", "tower", "cubes", "flight" };
+        /// <summary>Keep at least one flat game at the front. After the last one comes the ending.</summary>
+        static readonly string[] order =
+        {
+            "pull", "drop", "lights", "arrows", "hammer", "path", "pipes",
+            "maze", "runner", "tower", "cubes", "flight",
+        };
 
-        static string FirstStage => once[0];
+        static string FirstStage => order[0];
 
         static string NextStage(string id)
         {
-            int i = Array.IndexOf(once, id);
-            if (i != -1) return i + 1 < once.Length ? once[i + 1] : loop[0];
-            return loop[(Array.IndexOf(loop, id) + 1) % loop.Length];
+            int i = Array.IndexOf(order, id);
+            return i + 1 < order.Length ? order[i + 1] : EndingId;
         }
 
         /// <summary>How a 3D game takes over from the bar and gives it back (see EndlessGame.Bridge.cs).</summary>
@@ -108,10 +109,11 @@ namespace Endless.Game
                 anchor = FlightGame.Anchor, create = () => new FlightGame(this),
                 transition = new Transition { enter = "stand", exit = "lie", enterBeats = 4f, enterUntil = 3.4f, exitBeats = 2f },
             });
+            // Only the target of the last transition (see EndlessGame.Ending.cs).
+            Add(new Stage { id = EndingId, name = "", fill = .9f, anchor = At(0f, PanicY - PanicTall / 2f, PanicTall) });
             // The menu shows each game once, in the order it is first played.
-            foreach (var list in new[] { once, loop })
-                foreach (var id in list)
-                    if (!stageList.Contains(stages[id])) stageList.Add(stages[id]);
+            foreach (var id in order)
+                if (!stageList.Contains(stages[id])) stageList.Add(stages[id]);
             destination = stages[FirstStage];
         }
     }

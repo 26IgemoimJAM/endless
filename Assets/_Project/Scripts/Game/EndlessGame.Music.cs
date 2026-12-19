@@ -59,6 +59,7 @@ namespace Endless.Game
             tw.Kill(musicTag);
             music.volume = bgmVolume;
             music.mute = synth.Muted;
+            music.pitch = 1f;
             music.time = at;
             music.Play();
             lastHeard = -1;
