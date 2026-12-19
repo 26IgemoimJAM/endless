@@ -12,7 +12,7 @@ namespace Endless.Game
         [Tooltip("Tempo of the BGM clip.")]
         [SerializeField] float bgmBpm = 115f;
         [Tooltip("Sound offset (s): moves everything that follows the beat (pulses, obstacles, presses, transitions, the final burst) against the music. Raise it if the picture is ahead of the sound, lower it if it lags. Can be tuned while playing, but Unity drops changes made in play mode, so note the value.")]
-        [SerializeField, Range(-.3f, .3f)] float soundOffset = 0f;
+        [SerializeField, Range(-1f, 1f)] float soundOffset = 0f;
         [Tooltip("Time of the clip's first beat (s). Playback starts here so the first beat hits with the burst.")]
         [SerializeField] float bgmFirstBeat = .601f; // the attack of the first kick, as Unity decodes it (51 ms later than ffmpeg)
         [Tooltip("Beats from the first one to the final hit of the clip; only silence follows.")]
@@ -62,6 +62,17 @@ namespace Endless.Game
 
         /// <summary>Where in the clip the first beat counts as heard.</summary>
         float FirstBeat => bgmFirstBeat + soundOffset;
+        /// <summary>The first beat that can be heard: a large negative offset puts some before the clip's start,
+        /// and the intro needs a moment (its held breath) to start the music ahead of it.</summary>
+        float OpeningBeat
+        {
+            get
+            {
+                float at = FirstBeat;
+                while (at < .28f) at += 60f / bgmBpm;
+                return at;
+            }
+        }
         double BeatTime(double beat) => FirstBeat + beat * 60.0 / bgmBpm;
 
         void MixMusic()
@@ -125,10 +136,10 @@ namespace Endless.Game
         }
 
         /// <summary>How long before the burst the music must start for its first beat to hit with it.</summary>
-        public float MusicLead => HasBgm ? FirstBeat : 0f;
+        public float MusicLead => HasBgm ? OpeningBeat : 0f;
 
         /// <summary>True once the cued music has reached its first beat (or there is nothing to wait for).</summary>
-        public bool MusicOnFirstBeat => !HasBgm || !music.isPlaying || Heard >= FirstBeat;
+        public bool MusicOnFirstBeat => !HasBgm || !music.isPlaying || Heard >= OpeningBeat;
 
         /// <summary>Starts the music from the top, <see cref="MusicLead"/> ahead of the burst.</summary>
         public void CueMusic() => StartMusic(0f);

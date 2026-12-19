@@ -4,21 +4,20 @@ namespace Endless.Game
 {
     public partial class EndlessGame
     {
-        /// <summary>A lift carries the character up and down; swing while it is level with the lowest
+        /// <summary>A lift carries the character up and down; swing while it is level with the next
         /// blocked cell to knock the block out of the upright shaft and let the liquid rise.</summary>
         class HammerGame : Mini
         {
             public const float X = 38f, Y = -17f, Length = 432f, Width = 124f, Inset = 5f;
             public const float Start = .065f, HeroX = -105f, HeroHeight = 84f;
             const int Blocks = 4;
-            const float End = .9f, Impact = .24f, Flow = .37f, Swing = .78f, PatrolPeriod = 3.45f, PatrolMargin = 37f, HitWindow = 25f;
+            // The hammer lands a quarter of a beat after the press. The last blow is watched a little longer.
+            const float End = .9f, Impact = .13f, Flow = .26f, Swing = .42f, LastSwing = .6f, HitWindow = 31f;
             const float Inside = Length - 2f * Inset, Cell = Inside * (End - Start) / Blocks;
             const float BlockWidth = Width - 2f * Inset - 4f, BlockHeight = Cell - 9f;
             static float Row(int i) => Y - Inside / 2f + Inside * Start + Cell * (i + .5f);
-            public const float PatrolTop = Y - Inside / 2f + Inside * Start + Cell * .5f - PatrolMargin;
-            const float PatrolBottom = Y - Inside / 2f + Inside * Start + Cell * (Blocks - .5f) + PatrolMargin;
-            // The lift eases into each turnaround and keeps the same cycle at any frame rate.
-            static float PatrolY(float t) => Mix(PatrolTop, PatrolBottom, .5f - .5f * Cos(t * Tau / PatrolPeriod));
+            public const float PatrolTop = Y - Inside / 2f + Inside * Start + Cell * .5f - Cell;
+            const float PatrolBottom = Y - Inside / 2f + Inside * Start + Cell * (Blocks - .5f) + Cell;
 
             // Grip x/y, handle angle, torso lean, dip, then both elbow x/y pairs.
             static readonly float[] ready = { -39, -72, -1.05f, -3, 2, -34, -52, -9, -52 };
@@ -26,12 +25,12 @@ namespace Endless.Game
             static readonly (float at, float[] pose)[] poses =
             {
                 (0f, ready),
-                (.105f, new[] { -48, -76, -1.13f, -13, 5, -38, -56, -17, -50 }),
-                (.172f, new[] { -13, -52, .13f, -5, 6, -28, -52, 3, -50 }),
+                (.057f, new[] { -48, -76, -1.13f, -13, 5, -38, -56, -17, -50 }),
+                (.093f, new[] { -13, -52, .13f, -5, 6, -28, -52, 3, -50 }),
                 (Impact, new[] { 42, -53, .02f, 16, 6, 21, -47, 30, -59 }),
-                (.39f, follow),
-                (.47f, follow),
-                (.71f, ready),
+                (.21f, follow),
+                (.255f, follow),
+                (.385f, ready),
             };
 
             static float[] SwingPose(float age)
@@ -51,36 +50,44 @@ namespace Endless.Game
             }
 
             int cleared;
-            float age = Swing, travel;
+            float age = LastSwing, lift = PatrolTop, struckAt;
             bool aligned;
+            // Swings one block up and down around the next one, level with it on the beat.
+            BeatSwing sway;
+            bool Swinging => age < (aligned && cleared >= Blocks - 1 ? LastSwing : Swing);
 
             public HammerGame(EndlessGame game) : base(game) { }
 
             static float Fill(int n) => n == Blocks ? End : Start + (End - Start) * n / Blocks;
-            bool InReach => Mathf.Abs(PatrolY(travel) - Row(cleared)) <= HitWindow;
+            bool InReach => g.InTime(sway);
 
             public override void Down(float x, float y) => Strike();
             public override void Key(KeyCode k) { if (Accept(k)) Strike(); }
 
             void Strike()
             {
-                if (age < Swing || cleared == Blocks) return;
+                if (Swinging || cleared == Blocks) return;
                 aligned = InReach;
                 age = 0f;
-                g.Press(HeroX, PatrolY(travel));
+                struckAt = lift;
+                g.Press(HeroX, lift);
             }
 
             public override void Update(float dt)
             {
-                if (age >= Swing) { travel += dt; return; }
+                if (!sway.On) sway.Begin(g.HeardBeats);
+                // A hit stops the lift level with the block; after a miss it just goes on.
+                if (!Swinging || !aligned) lift = Row(cleared) + Cell * sway.At(g.HeardBeats);
+                if (!Swinging) return;
                 float last = age;
-                age = Mathf.Min(Swing, age + dt);
+                age += dt;
+                if (aligned) lift = Mix(struckAt, Row(cleared), Smooth(age / Impact));
                 if (last < Impact && age >= Impact)
                 {
                     if (aligned)
                     {
                         bool final = cleared == Blocks - 1;
-                        g.Burst(X - Width / 2f, PatrolY(travel), final ? 62 : 16);
+                        g.Burst(X - Width / 2f, lift, final ? 62 : 16);
                         g.synth.Note(final ? 92f : 174f + cleared * 30f, final ? .32f : .18f, final ? .18f : .12f, 43f, 0f, Wave.Triangle);
                         if (final) g.synth.Note(698f, .23f, .075f, 1046f, .02f);
                     }
@@ -92,10 +99,13 @@ namespace Endless.Game
                     g.fx.fill = fall >= 1f ? next : Mix(Fill(cleared), next, fall * fall * (3f - 2f * fall));
                     g.fx.impact = 4f * fall * (1f - fall);
                 }
-                if (age < Swing) return;
-                if (aligned) cleared++;
+                if (Swinging || !aligned) return;
+                cleared++;
+                aligned = false;
+                age = LastSwing;
+                // The far end of the next swing is right here, level with the gap just made.
                 if (cleared == Blocks) g.Finish();
-                else travel += Mathf.Max(0f, dt - (Swing - last));
+                else sway.Begin(g.HeardBeats);
             }
 
             void Obstacle(float px, float py, bool active, bool isReady = false, float bounce = 0f)
@@ -145,11 +155,11 @@ namespace Endless.Game
 
             void Trail()
             {
-                float strength = Clamp((age - .14f) / .075f) * (1f - Clamp((age - .27f) / .16f));
+                float strength = Clamp((age - .076f) / .04f) * (1f - Clamp((age - .146f) / .087f));
                 if (strength <= 0f) return;
                 cv.Save();
                 cv.Alpha *= strength;
-                cv.ClipRect(-57f, -87f, 174f * Clamp((age - .13f) / .12f), 77f);
+                cv.ClipRect(-57f, -87f, 174f * Clamp((age - .07f) / .065f), 77f);
                 cv.MoveTo(-52f, -65f);
                 cv.BezierTo(-64f, -22f, 49f, -19f, 108f, -62f, 14);
                 cv.BezierTo(50f, -34f, -53f, -35f, -52f, -65f, 14);
@@ -187,13 +197,13 @@ namespace Endless.Game
 
             public override void Draw()
             {
-                bool swinging = age < Swing;
+                bool swinging = Swinging;
                 bool hit = swinging && aligned && age >= Impact;
                 bool isReady = g.mode == "hammer" && !swinging && cleared < Blocks && InReach;
                 int row = Mathf.Min(cleared, Blocks - 1);
-                float y = Row(row), flying = hit ? Clamp((age - Impact) / .38f) : 0f;
+                float y = Row(row), flying = hit ? Clamp((age - Impact) / .27f) : 0f;
                 bool final = hit && row == Blocks - 1;
-                float level = PatrolY(travel), feet = level + 45f, rail = HeroX - 32f, wall = X - Width / 2f;
+                float level = lift, feet = level + 45f, rail = HeroX - 32f, wall = X - Width / 2f;
 
                 for (int i = cleared + (hit ? 1 : 0); i < Blocks; i++) Obstacle(X, Row(i), i == cleared, isReady && i == cleared, g.BeatBounce());
                 if (hit && flying < 1f)
@@ -240,7 +250,7 @@ namespace Endless.Game
                     lean = p[3], crouch = p[4], stance = 13f, outline = 3f, stretch = -.012f * p[4], bounce = .25f,
                     arms = new[] { p[5], p[6], gx - 8f * dx, gy - 8f * dy2, p[7], p[8], gx + 6f * dx, gy + 6f * dy2 },
                 });
-                if (final) FinalImpact(wall, level, (age - Impact) / .48f);
+                if (final) FinalImpact(wall, level, (age - Impact) / (LastSwing - Impact));
             }
         }
     }

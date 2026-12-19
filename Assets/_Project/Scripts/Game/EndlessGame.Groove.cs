@@ -17,6 +17,46 @@ namespace Endless.Game
         const float GrooveLife = .62f, GrooveGap = .26f;
         const int GrooveFull = 8;
 
+        /// <summary>The beat clock as it reaches the ear: presses are timed against this.</summary>
+        double HeardBeats => beats - grooveLatency * BeatBpm / 60.0;
+
+        /// <summary>
+        /// A swing from side to side that passes its middle right on a beat, every second one. Games that ask
+        /// for a press at the right place move with it, so that the right moment is always a beat.
+        /// </summary>
+        struct BeatSwing
+        {
+            const double Every = 2.0;
+            /// <summary>How far from the beat a press still counts (s).</summary>
+            public const float Window = .12f;
+            double start, first;
+            bool on;
+
+            public bool On => on;
+            /// <summary>Sets off from the near end, to reach the middle on the next beat but one at the latest.</summary>
+            public void Begin(double now)
+            {
+                on = true;
+                start = now;
+                first = System.Math.Ceiling(now + .7);
+            }
+            /// <summary>-1 at the near end, 0 in the middle, 1 at the far end.</summary>
+            public float At(double now)
+            {
+                if (!on) return -1f;
+                if (now < first) return -Cos(Mathf.PI / 2f * Clamp((float)((now - start) / (first - start))));
+                return Sin(Mathf.PI * (float)((now - first) / Every % 2.0));
+            }
+            /// <summary>Beats to the nearest pass through the middle.</summary>
+            public float Off(double now)
+            {
+                if (!on) return 99f;
+                double passes = System.Math.Max(0.0, System.Math.Round((now - first) / Every));
+                return (float)System.Math.Abs(now - first - passes * Every);
+            }
+        }
+        bool InTime(in BeatSwing swing) => swing.Off(HeardBeats) * 60f / BeatBpm < BeatSwing.Window;
+
         struct Groove { public float x, y, age; public int streak; }
         readonly List<Groove> grooves = new List<Groove>();
         /// <summary>Hits in a row, and the beat of the last one.</summary>
@@ -41,13 +81,15 @@ namespace Endless.Game
         static float GrooveSize(int streak) => Mathf.Min(1f, (streak - 1f) / (GrooveFull - 1f));
 
         /// <summary>A press that did something, at this place on the canvas.</summary>
-        void Press(float x, float y)
+        /// <param name="free">Quick presses in a row are part of the game: they do not end the streak.</param>
+        void Press(float x, float y, bool free = false)
         {
-            double now = beats - grooveLatency * BeatBpm / 60.0, beat = System.Math.Round(now);
+            double now = HeardBeats, beat = System.Math.Round(now);
             float off = Mathf.Abs((float)(now - beat)) * 60f / BeatBpm;
             // Hammering away would hit every beat by chance.
             bool hasty = lastPress >= 0f && time - lastPress < GrooveGap;
             lastPress = time;
+            if (hasty && free) return;
             if (off > grooveWindow || hasty)
             {
                 grooveStreak = 0;

@@ -61,12 +61,32 @@ namespace Endless.Game
             public override void Enter(string style) => entryFloor = style == "stand";
 
             bool WantsDuck => g.IsDown(KeyCode.DownArrow, KeyCode.S) || swipe != null && swipe.duck;
-            void Jump() { if (height <= 0f && !WantsDuck) vy = JumpSpeed; }
+            void Jump()
+            {
+                if (height > 0f || WantsDuck) return;
+                vy = JumpSpeed;
+                OnBeat();
+            }
+            void Shift(int by)
+            {
+                int to = Mathf.Clamp(lane + by, -1, 1);
+                if (to == lane) return;
+                lane = to;
+                OnBeat();
+            }
+            void Duck() { if (height <= CrouchMaxJump) OnBeat(); }
+            /// <summary>A move that did something, timed against the music.</summary>
+            void OnBeat()
+            {
+                var at = g.heroSpot ?? new Vector3(0f, 87f, 114f);
+                g.Press(at.x, at.y, true);
+            }
 
             public override void Key(KeyCode k)
             {
-                if (k == KeyCode.LeftArrow || k == KeyCode.A) lane = Mathf.Max(-1, lane - 1);
-                if (k == KeyCode.RightArrow || k == KeyCode.D) lane = Mathf.Min(1, lane + 1);
+                if (k == KeyCode.LeftArrow || k == KeyCode.A) Shift(-1);
+                if (k == KeyCode.RightArrow || k == KeyCode.D) Shift(1);
+                if (k == KeyCode.DownArrow || k == KeyCode.S) Duck();
                 if (Accept(k) || k == KeyCode.UpArrow || k == KeyCode.W) Jump();
             }
 
@@ -78,7 +98,7 @@ namespace Endless.Game
                 if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)) < 32f) return;
                 swipe.used = true;
                 if (Mathf.Abs(dx) > Mathf.Abs(dy)) Key(dx < 0f ? KeyCode.LeftArrow : KeyCode.RightArrow);
-                else if (dy > 0f) swipe.duck = true;
+                else if (dy > 0f) { swipe.duck = true; Duck(); }
                 else Jump();
             }
             public override void Up()

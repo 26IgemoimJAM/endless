@@ -407,7 +407,8 @@ namespace Endless.Game
         struct Piece { public int x, y; public Vector2Int[] cells; }
         static readonly List<Piece> pieces = BuildPieces();
         int placed;
-        float block, fall, phase;
+        float block, fall;
+        BeatSwing sway;
         bool aligned;
 
         static List<Piece> BuildPieces()
@@ -537,7 +538,7 @@ namespace Endless.Game
                 float u = unit / scale;
                 Burst((piece.x * 40f - 28f) * u, ((piece.y + 1) * 40f - 157f) * u);
                 placed++;
-                phase = 0f;
+                sway = default;
                 fall = 0f;
                 aligned = false;
                 block = -2f;

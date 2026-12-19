@@ -37,7 +37,7 @@ namespace Endless.Game
             UpdateCamera(0f);
 
             Shatter(.9f, progress);
-            if (HasBgm && !music.isPlaying) StartMusic(bgmFirstBeat); // not cued by the intro
+            if (HasBgm && !music.isPlaying) StartMusic(OpeningBeat); // not cued by the intro
             synth.Note(1850f, .11f, .17f, 66f, 0f, Wave.Triangle);
             synth.Note(175f, .19f, .14f, 38f);
             synth.Note(62f, .7f, .22f, 31f);

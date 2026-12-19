@@ -542,7 +542,7 @@ namespace Endless.Game
             drag = null;
             pull = .16f;
             placed = 0;
-            phase = 0f;
+            sway = default;
             fall = 0f;
             block = -2f;
             aligned = false;
@@ -577,7 +577,7 @@ namespace Endless.Game
             limit = 0f;
             fx.loss = 0f;
             Prepare(game);
-            if (HasBgm && !music.isPlaying) StartMusic(bgmFirstBeat);
+            if (HasBgm && !music.isPlaying) StartMusic(OpeningBeat);
             tw.To(fx, () => fx.detail, v => fx.detail = v, 1f, game.selectSeconds, Ease.Power2Out, done: PlayStage);
         }
 
@@ -667,10 +667,11 @@ namespace Endless.Game
             if (MiniActive) mini.Update(dt);
             if (mode == "drop")
             {
-                phase += dt * rate * .84f * (2.3f + .09f * placed);
-                float target = pieces[placed].x;
-                float pos = 1f - 3f * Mathf.Cos(phase);
-                aligned = Mathf.Abs(pos - target) < .84f;
+                // The block swings between -2 and 4 and is over its place right on the beat.
+                if (!sway.On) sway.Begin(HeardBeats);
+                float target = pieces[placed].x, side = sway.At(HeardBeats);
+                float pos = target + side * (side < 0f ? target + 2f : 4f - target);
+                aligned = InTime(sway);
                 block = aligned ? target : pos;
 #if UNITY_EDITOR
                 if (DebugAutoDrop && aligned) Drop();
