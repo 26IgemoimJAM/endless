@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-fullscreen">
+  <meta name="theme-color" content="#000000">
+  <title>endless</title>
+  <link rel="stylesheet" href="TemplateData/style.css">
+</head>
+<body>
+  <!-- The game fills the window. On a phone it is played sideways: held upright, it asks to be turned. -->
+  <canvas id="unity-canvas" tabindex="-1"></canvas>
+  <div id="loading"><div class="bar"><div class="fill"></div></div></div>
+  <div id="rotate" aria-hidden="true">
+    <svg viewBox="0 0 120 120" width="120" height="120">
+      <g class="phone"><rect x="38" y="18" width="44" height="84" rx="8" fill="none" stroke="#3eff80" stroke-width="5"/><circle cx="60" cy="92" r="3.5" fill="#3eff80"/></g>
+      <path d="M22 50a40 40 0 0 1 22-28m-8-4 8 4-3 9" fill="none" stroke="#a1ffc0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </div>
+  <script>
+    var canvas = document.getElementById("unity-canvas");
+    var loading = document.getElementById("loading");
+    var fill = loading.querySelector(".fill");
+    var touch = matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+    var config = {
+      arguments: [],
+      dataUrl: "Build/WebGL.data.unityweb",
+      frameworkUrl: "Build/WebGL.framework.js.unityweb",
+      codeUrl: "Build/WebGL.wasm.unityweb",
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: "26IgemoimJAM",
+      productName: "endless",
+      productVersion: "0.1.0",
+      // Phones have very dense screens; twice the CSS size is sharp enough and keeps the frame rate up.
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, touch ? 2 : 3),
+    };
+
+    // A phone goes full screen and holds itself sideways on the first touch, where the browser allows it
+    // (Android Chrome does; iPhone Safari does not, so there the turn-the-phone sign does the asking).
+    function goLandscape() {
+      var page = document.documentElement;
+      var full = page.requestFullscreen || page.webkitRequestFullscreen;
+      if (!full || document.fullscreenElement || document.webkitFullscreenElement) return;
+      Promise.resolve(full.call(page, { navigationUI: "hide" })).then(function () {
+        if (screen.orientation && screen.orientation.lock) return screen.orientation.lock("landscape");
+      }).catch(function () {});
+    }
+    if (touch) {
+      document.addEventListener("touchend", goLandscape, { passive: true });
+      document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    }
+
+    var script = document.createElement("script");
+    script.src = "Build/WebGL.loader.js";
+    script.onload = function () {
+      createUnityInstance(canvas, config, function (progress) {
+        fill.style.width = (100 * progress) + "%";
+      }).then(function () {
+        loading.style.display = "none";
+        canvas.focus();
+      }).catch(function (message) {
+        alert(message);
+      });
+    };
+    document.body.appendChild(script);
+  </script>
+</body>
+</html>
