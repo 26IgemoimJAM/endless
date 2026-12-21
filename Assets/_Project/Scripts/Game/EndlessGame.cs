@@ -213,9 +213,15 @@ namespace Endless.Game
 
         void BuildFonts()
         {
-            // Installed Windows fonts, with fallbacks; nothing to ship with the build.
-            cv.AddFont(Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Segoe UI", "Arial" }, 48), 48, FontStyle.Bold, "게임 선택");
+            // A browser has no installed fonts to offer, so the menu ships its own: Noto Sans KR Bold, cut down to
+            // the characters the game draws (Resources/EndlessFont.ttf). The big digits keep Arial where there is one.
+            var shipped = Resources.Load<Font>("EndlessFont");
+            cv.AddFont(shipped, 48, FontStyle.Normal, "게임 선택");
+#if UNITY_WEBGL && !UNITY_EDITOR
+            cv.AddFont(shipped, 180, FontStyle.Normal, "0123456789.%\u2026");
+#else
             cv.AddFont(Font.CreateDynamicFontFromOSFont(new[] { "Arial", "Segoe UI" }, 180), 180, FontStyle.Bold, "0123456789.%\u2026");
+#endif
             fontBlock = new MaterialPropertyBlock();
         }
 
@@ -231,7 +237,8 @@ namespace Endless.Game
         /// <summary>The maze turns the view with the mouse, so it holds the cursor while it is played.</summary>
         void UpdateCursor()
         {
-            bool hold = IsRunning && !menuOpen && Playing && mini is MazeGame && Application.isFocused;
+            // On a phone there is no cursor: the view turns with a finger instead (see MazeGame.Move).
+            bool hold = IsRunning && !menuOpen && Playing && mini is MazeGame && Application.isFocused && !Application.isMobilePlatform;
 #if UNITY_EDITOR
             hold &= !DebugIgnoreMouse;
 #endif

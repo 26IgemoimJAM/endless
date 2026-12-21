@@ -69,13 +69,23 @@ namespace Endless.Game
                 look = Clamp(look + dy * MouseTurn * .32f, -.23f, .23f);
             }
 
+            /// <summary>With a finger on the screen, dragging sideways turns the view (half a turn across the screen) while it walks on.</summary>
+            public override void Move(float x, float y)
+            {
+                if (Input.touchCount > 0 && dragFrom != null) Look((x - dragFrom.Value.x) * Mathf.PI / 520f / MouseTurn, 0f);
+                dragFrom = new Vector2(x, y);
+            }
+            public override void Down(float x, float y) => dragFrom = new Vector2(x, y);
+            public override void Up() => dragFrom = null;
+            Vector2? dragFrom;
+
             public override void Update(float dt)
             {
                 if (done) return;
 #if UNITY_EDITOR
                 if (!g.DebugIgnoreMouse)
 #endif
-                    if (Cursor.lockState == CursorLockMode.Locked) Look(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y"));
+                    if (Cursor.lockState == CursorLockMode.Locked && Input.touchCount == 0) Look(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y"));
                 while (dt > 0f && !done)
                 {
                     float step = Mathf.Min(dt, 1f / 90f);

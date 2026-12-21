@@ -5526,7 +5526,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Endless.Game.EndlessGame
   grooveWindow: 0.1
-  grooveLatency: 0.03
+  grooveLatency: -0.03
+  clapVolume: 0
+  clapSound: {fileID: 0}
+  showMenu: 0
   bgm: {fileID: 8300000, guid: be8f3f61deeb7034bae73f78178d66a6, type: 3}
   bgmBpm: 115
   soundOffset: -0.3

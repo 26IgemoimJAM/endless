@@ -13,3 +13,4 @@ These models are used under the Creative Commons Attribution 4.0 license
 
 Changes: the monitor's screen material is replaced with dark glass so the game's loading
 screen can be shown on it; models are rescaled to real-world size.
+The images inside the .glb files are moved out into Textures/ so Unity can compress them.
